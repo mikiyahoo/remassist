@@ -108,9 +108,7 @@ export function NewLeadForm({ action }: { action: FormAction }) {
         <div>
           <label className={s.label} htmlFor="nl-at">Received at</label>
           <DateTimePicker id="nl-at" name="receivedAt" emptyLabel="Just now" minuteStep={1}
-            presets={[{ label: 'Just now', minutes: 0 }, { label: '2 min ago', minutes: -2 }, { label: '5 min ago', minutes: -5 }, { label: '15 min ago', minutes: -15 }, { label: '1 hour ago', minutes: -60 }]} />
-          <span className={s.cardNote}>Leave as &ldquo;Just now&rdquo; when you log it the moment it arrives.</span>
-        </div>
+            presets={[{ label: 'Just now', minutes: 0 }, { label: '2 min ago', minutes: -2 }, { label: '5 min ago', minutes: -5 }, { label: '15 min ago', minutes: -15 }, { label: '1 hour ago', minutes: -60 }]} />        </div>
       </div>
       <div className={s.formFoot}>
         <button type="submit" className={`${admin.btn} ${admin.btnPrimary}`} disabled={pending}>Log lead</button>
