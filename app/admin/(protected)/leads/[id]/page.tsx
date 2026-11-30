@@ -45,6 +45,7 @@ const TABS = [
   { key: 'inquiry', label: 'Inquiry' },
   { key: 'qualification', label: 'Qualification' },
   { key: 'conversion', label: 'Conversion' },
+  { key: 'activity', label: 'Activity' },
 ] as const;
 type Tab = (typeof TABS)[number]['key'];
 
@@ -155,7 +156,7 @@ export default async function LeadDetail({
                     aria-current={tab === t.key ? 'page' : undefined}
                     scroll={false}
                   >
-                    {t.label}
+                    {t.label}{t.key === 'activity' && timeline.length ? ` · ${timeline.length}` : ''}
                   </Link>
                 ))}
               </nav>
@@ -308,15 +309,18 @@ export default async function LeadDetail({
               </section>
             )}
 
-            <Composer
-              note={addLeadNote.bind(null, lead.id)}
-              call={logLeadCall.bind(null, lead.id)}
-              task={addLeadTask.bind(null, lead.id)}
-              team={team}
-              me={me.id}
-            />
-
-            <TimelineCard items={timeline} subject="lead" />
+            {tab === 'activity' && (
+              <>
+                <Composer
+                  note={addLeadNote.bind(null, lead.id)}
+                  call={logLeadCall.bind(null, lead.id)}
+                  task={addLeadTask.bind(null, lead.id)}
+                  team={team}
+                  me={me.id}
+                />
+                <TimelineCard items={timeline} subject="lead" />
+              </>
+            )}
           </div>
 
           {/* ── rail ── */}
