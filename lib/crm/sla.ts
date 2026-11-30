@@ -1,10 +1,9 @@
 /**
- * Thorwell × REM Assistance SLA & SOP rules — pure and unit-tested.
- *
- * Anchors all coverage windows (9:00 AM–9:00 PM America/New_York, 7 days/week =
- * 84 hrs/wk) to Eastern Time with automatic EST/EDT handling, classifies SLA
- * exclusions, evaluates 2m/3m speed-to-lead, calculates <98% uptime credits,
- * and reconciles $10.00 completed-appointment commissions with 30-day dedupe.
+ * Shared SLA building blocks — pure and unit-tested: outcome (disposition)
+ * codes, the follow-up cadence, speed-to-lead and uptime-credit maths, and
+ * per-meeting commission reconciliation. Each customer's own terms (time
+ * zone, hours, targets, credit, commission, roster) live in slaConfig.ts;
+ * the defaults below are only fallbacks for callers that pass none.
  */
 
 export const SLA_TIMEZONE = 'America/New_York';
@@ -226,9 +225,9 @@ export interface UptimeRemedyResult {
 }
 
 /**
- * Section 2 uptime remedy: if monthly uptime falls below 98%, Thorwell
- * receives a credit of [5]% of that month's base fee per full percentage point
- * below 98%, capped at [25]%.
+ * Uptime remedy: if monthly uptime falls below the promised %, the customer
+ * receives a credit of a set % of that month's base fee per full percentage
+ * point below it, up to a cap. Pass the customer's own terms.
  */
 export function calculateUptimeRemedy(input: UptimeRemedyInput): UptimeRemedyResult {
   if (input.scheduledMinutes <= 0) {

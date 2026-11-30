@@ -100,14 +100,7 @@ export default function InvoiceDocument({ inv, parties, credits = [], footer }: 
 
       {inv.notes && <p className={s.intro}>{inv.notes}</p>}
 
-      {parties.seller.bankDetails && inv.status !== 'void' && (
-        <section>
-          <h2 className={s.h2}>How to pay</h2>
-          <p className={s.terms}>{parties.seller.bankDetails}</p>
-          {inv.number && <p className={s.terms}>Please quote <b>{inv.number}</b> as the payment reference.</p>}
-        </section>
-      )}
-
+      {/* Invoices are paid by card (Stripe) from the client link, so no bank-transfer block. */}
       {footer && <p className={s.terms}>{footer}</p>}
     </article>
   );

@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, isNull, lte, sql } from 'drizzle-orm';
 import { getDb } from '@/db';
-import { activities, agentSessions, leads, slaIncidents, users } from '@/db/schema';
-import { appointments as apptTable } from '@/db/schema/sla';
+import { activities, agentSessions, companies, engagements, leads, slaIncidents, users } from '@/db/schema';
+import { appointments as apptTable, clientLeads } from '@/db/schema/sla';
 import type { WorkspaceId } from './workspace';
 import { SLA_LIMIT_SECONDS, type AppointmentChannel, type AppointmentStatus, type ShiftType } from './sla';
 
@@ -160,7 +160,9 @@ export interface OnlineAgent {
   userId: string;
   name: string | null;
   email: string;
-  shiftType: ShiftType;
+  shiftType: ShiftType | null;
+  /** The roster shift's name (sessions from the agent desk); null for legacy sessions. */
+  slotLabel: string | null;
   startedAt: Date;
   lastHeartbeatAt: Date;
 }
@@ -179,6 +181,7 @@ export async function listOnlineAgents(ws: WorkspaceId, staleSec = 300, now = ne
         name: users.name,
         email: users.email,
         shiftType: agentSessions.shiftType,
+        slotLabel: agentSessions.slotLabel,
         startedAt: agentSessions.startedAt,
         lastHeartbeatAt: agentSessions.lastHeartbeatAt,
       })
@@ -244,15 +247,30 @@ export async function nextFifoLead(ws: WorkspaceId) {
 
 export interface AppointmentListRow {
   id: string;
-  leadId: string;
+  /** One of our own leads (name/email shown), or … */
+  leadId: string | null;
   leadName: string | null;
-  leadEmail: string;
+  leadEmail: string | null;
+  /** … a lead in a customer's CRM: their record link/ID and the customer. */
+  clientLeadRef: string | null;
+  engagementId: string | null;
+  customerName: string | null;
   bookedByChannel: AppointmentChannel;
   bookedByName: string | null;
   status: AppointmentStatus;
   scheduledAt: Date;
   completedAt: Date | null;
   statusUpdatedAt: Date | null;
+}
+
+/** What to show for an appointment's lead, and where it links. */
+export function appointmentWho(r: Pick<AppointmentListRow, 'leadId' | 'leadName' | 'leadEmail' | 'clientLeadRef' | 'engagementId' | 'customerName'>) {
+  if (r.leadId) return { label: r.leadName || r.leadEmail || 'Lead', sub: r.leadEmail, href: `/admin/leads/${r.leadId}` };
+  return {
+    label: `${r.customerName ?? 'Customer'} lead`,
+    sub: r.clientLeadRef,
+    href: r.engagementId ? `/admin/customers/${r.engagementId}?tab=sla` : '/admin/agent',
+  };
 }
 
 export async function listAppointments(ws: WorkspaceId, statusFilter?: AppointmentStatus): Promise<AppointmentListRow[]> {
@@ -264,6 +282,9 @@ export async function listAppointments(ws: WorkspaceId, statusFilter?: Appointme
         leadId: apptTable.leadId,
         leadName: leads.name,
         leadEmail: leads.email,
+        clientLeadRef: clientLeads.externalRef,
+        engagementId: sql<string | null>`coalesce(${apptTable.engagementId}, ${clientLeads.engagementId})`,
+        customerName: companies.name,
         bookedByChannel: apptTable.bookedByChannel,
         bookedByName: users.name,
         status: apptTable.status,
@@ -272,7 +293,10 @@ export async function listAppointments(ws: WorkspaceId, statusFilter?: Appointme
         statusUpdatedAt: apptTable.statusUpdatedAt,
       })
       .from(apptTable)
-      .innerJoin(leads, eq(leads.id, apptTable.leadId))
+      .leftJoin(leads, eq(leads.id, apptTable.leadId))
+      .leftJoin(clientLeads, eq(clientLeads.id, apptTable.clientLeadId))
+      .leftJoin(engagements, sql`${engagements.id} = coalesce(${apptTable.engagementId}, ${clientLeads.engagementId})`)
+      .leftJoin(companies, eq(companies.id, engagements.companyId))
       .leftJoin(users, eq(users.id, apptTable.bookedByUserId))
       .where(and(...where))
       .orderBy(desc(apptTable.scheduledAt))

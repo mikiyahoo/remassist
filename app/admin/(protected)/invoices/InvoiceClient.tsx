@@ -287,7 +287,7 @@ export function BillingProfileForm({ action, values }: {
 
 export function BillingSettingsForm({ action, values }: {
   action: FormAction;
-  values: { legalName: string; address: string; taxId: string; email: string; bankDetails: string; paymentTermsDays: number; invoicePrefix: string; footer: string };
+  values: { legalName: string; address: string; taxId: string; email: string; paymentTermsDays: number; invoicePrefix: string; footer: string };
 }) {
   const [state, formAction, pending] = useActionState(action, null);
   return (
@@ -317,11 +317,6 @@ export function BillingSettingsForm({ action, values }: {
           <label className={s.label} htmlFor="ws-prefix">Invoice number prefix</label>
           <input id="ws-prefix" name="invoicePrefix" className={s.input} maxLength={8} defaultValue={values.invoicePrefix} />
           <span className={s.cardNote}>Numbers run {values.invoicePrefix || 'INV'}-{new Date().getFullYear()}-0001, 0002… per year.</span>
-        </div>
-        <div className={s.fieldWide}>
-          <label className={s.label} htmlFor="ws-bank">How to pay (bank details)</label>
-          <textarea id="ws-bank" name="bankDetails" className={s.textarea} rows={4} maxLength={2000} defaultValue={values.bankDetails}
-            placeholder={'Bank name\nAccount name\nAccount number\nSWIFT'} />
         </div>
         <div className={s.fieldWide}>
           <label className={s.label} htmlFor="ws-footer">Footer on every invoice</label>

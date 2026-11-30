@@ -1,5 +1,5 @@
 import {
-  pgTable, pgEnum, uuid, text, timestamp, integer, index,
+  pgTable, pgEnum, uuid, text, timestamp, integer, index, uniqueIndex, type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { users } from './auth';
@@ -9,11 +9,15 @@ import { leads } from './leads';
 /**
  * SLA & SOP operational tracking — migration 0022.
  *
- * Supports Thorwell × REM Assistance SLA commitments:
- * - appointments: REM-agent vs AI-assistant attribution and completion status
- *   for $10.00 commission reconciliation (Exhibit A).
- * - agent_sessions: 84 hr/wk shift coverage, uptime %, and handoff notes.
- * - sla_incidents: Critical (15m/60m), High (1h), and Standard (1d/3d) tracking.
+ * Operational tracking for customers whose engagement carries an SLA
+ * (settings: lib/crm/slaConfig.ts, stored on the engagement):
+ * - appointments: who booked them (agent, AI assistant, internal) and whether
+ *   they took place, for per-meeting commission reconciliation.
+ * - agent_sessions: clock-in/out and heartbeats, measured against the roster
+ *   for coverage and uptime; handoff notes.
+ * - sla_incidents: critical / high / standard incidents and their resolution.
+ * - client_leads (0023): the leads agents work in a customer's own CRM, kept
+ *   as a record link plus times and outcome only — no personal details.
  */
 
 const workspaceRef = () =>
@@ -29,7 +33,9 @@ export const appointments = pgTable('appointments', {
   id: uuid('id').primaryKey().defaultRandom(),
   workspaceId: workspaceRef(),
   engagementId: uuid('engagement_id').references(() => engagements.id, { onDelete: 'set null' }),
-  leadId: uuid('lead_id').notNull().references(() => leads.id, { onDelete: 'cascade' }),
+  /** One of our own leads, or (for a customer's SLA work) a client lead below. */
+  leadId: uuid('lead_id').references(() => leads.id, { onDelete: 'cascade' }),
+  clientLeadId: uuid('client_lead_id').references((): AnyPgColumn => clientLeads.id, { onDelete: 'cascade' }),
   bookedByUserId: text('booked_by_user_id').references(() => users.id, { onDelete: 'set null' }),
   bookedByChannel: appointmentChannel('booked_by_channel').notNull().default('rem_agent'),
   status: appointmentStatus('status').notNull().default('scheduled'),
@@ -53,7 +59,9 @@ export const agentSessions = pgTable('agent_sessions', {
   workspaceId: workspaceRef(),
   engagementId: uuid('engagement_id').references(() => engagements.id, { onDelete: 'set null' }),
   userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
-  shiftType: shiftType('shift_type').notNull(),
+  /** Legacy fixed shift list; new sessions record the roster slot's name instead. */
+  shiftType: shiftType('shift_type'),
+  slotLabel: text('slot_label'),
   startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
   lastHeartbeatAt: timestamp('last_heartbeat_at', { withTimezone: true }).notNull().defaultNow(),
   endedAt: timestamp('ended_at', { withTimezone: true }),
@@ -80,4 +88,27 @@ export const slaIncidents = pgTable('sla_incidents', {
   correctiveAction: text('corrective_action'),
 }, (t) => [
   index('sla_incidents_workspace_idx').on(t.workspaceId, t.detectedAt.desc()),
+]);
+
+/**
+ * A lead an agent works inside a customer's own CRM (migration 0023). Only
+ * the customer's record link/ID, the times and the outcome are kept: the
+ * lead's personal details stay in the customer's system.
+ */
+export const clientLeads = pgTable('client_leads', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  workspaceId: workspaceRef(),
+  engagementId: uuid('engagement_id').notNull().references(() => engagements.id, { onDelete: 'cascade' }),
+  externalRef: text('external_ref').notNull(),
+  receivedAt: timestamp('received_at', { withTimezone: true }).notNull(),
+  firstDialAt: timestamp('first_dial_at', { withTimezone: true }),
+  disposition: text('disposition'),
+  exclusionReason: text('exclusion_reason').notNull().default('none'),
+  loggedBy: text('logged_by').references(() => users.id, { onDelete: 'set null' }),
+  dialledBy: text('dialled_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex('client_leads_engagement_ref_uq').on(t.engagementId, t.externalRef),
+  index('client_leads_engagement_received_idx').on(t.engagementId, t.receivedAt.desc()),
 ]);

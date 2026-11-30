@@ -290,7 +290,11 @@ export async function comingUp(ws: WorkspaceId, userId: string, now = new Date()
 }
 
 /** The latest activity across the CRM, with what it belongs to. */
-export async function activityStream(ws: WorkspaceId, limit = 12) {
+/** Activity types a person (not the system) records, for the Activity page's filter. */
+export const ACTIVITY_FILTERS = ['note', 'call', 'email', 'meeting', 'status_change', 'owner_change', 'stage_change', 'file', 'system'] as const;
+export type ActivityFilter = (typeof ACTIVITY_FILTERS)[number];
+
+export async function activityStream(ws: WorkspaceId, limit = 12, opts: { offset?: number; type?: ActivityFilter } = {}) {
   const actor = alias(users, 'actor');
   return getDb()
     .select({
@@ -304,8 +308,13 @@ export async function activityStream(ws: WorkspaceId, limit = 12) {
     })
     .from(activities)
     .leftJoin(actor, eq(actor.id, activities.actorId))
-    .where(and(eq(activities.workspaceId, ws), sql`(${activities.type} <> 'system' or ${activities.actorId} is not null)`))
+    .where(and(
+      eq(activities.workspaceId, ws),
+      sql`(${activities.type} <> 'system' or ${activities.actorId} is not null)`,
+      ...(opts.type ? [eq(activities.type, opts.type)] : []),
+    ))
     .orderBy(desc(activities.occurredAt))
-    .limit(limit);
+    .limit(limit)
+    .offset(opts.offset ?? 0);
 }
 

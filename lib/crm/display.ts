@@ -80,3 +80,34 @@ export function fromLocalInput(value: string | null | undefined, offsetMin: numb
   const off = Number.isFinite(offsetMin) && Math.abs(offsetMin) <= 14 * 60 ? offsetMin : 0;
   return new Date(asUtc + off * 60_000);
 }
+
+/* ── activity wording, shared by the dashboard and the Activity page ── */
+
+export const ACTIVITY_VERBS: Record<string, string> = {
+  note: 'added a note on',
+  call: 'logged a call with',
+  email: 'emailed',
+  meeting: 'met',
+  status_change: 'changed the status of',
+  owner_change: 'reassigned',
+  stage_change: 'moved',
+  file: 'added a file to',
+  system: 'updated',
+};
+
+export const ACTIVITY_TYPE_LABELS: Record<string, string> = {
+  note: 'Notes', call: 'Calls', email: 'Emails', meeting: 'Meetings', status_change: 'Status changes',
+  owner_change: 'Reassignments', stage_change: 'Deal moves', file: 'Files', system: 'Updates',
+};
+
+/** Where an activity row links, and the record's name. */
+export function activityTarget(a: {
+  dealId: string | null; dealTitle: string | null; engagementId: string | null; engagementTitle: string | null;
+  leadId: string | null; leadName: string | null; companyId: string | null; companyName: string | null;
+}): { href: string; name: string | null } | null {
+  if (a.dealId) return { href: `/admin/deals/${a.dealId}`, name: a.dealTitle };
+  if (a.engagementId) return { href: `/admin/customers/${a.engagementId}`, name: a.engagementTitle };
+  if (a.leadId) return { href: `/admin/leads/${a.leadId}`, name: a.leadName };
+  if (a.companyId) return { href: `/admin/companies/${a.companyId}`, name: a.companyName };
+  return null;
+}

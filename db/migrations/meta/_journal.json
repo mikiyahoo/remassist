@@ -162,6 +162,13 @@
       "when": 1788892800000,
       "tag": "0022_crm_sla",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1788892900000,
+      "tag": "0023_client_sla",
+      "breakpoints": true
     }
   ]
 }

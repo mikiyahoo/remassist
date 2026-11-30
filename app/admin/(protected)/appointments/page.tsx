@@ -5,7 +5,7 @@ import { companies, engagements, leads, tasks } from '@/db/schema';
 import { requireUser } from '@/lib/auth/require';
 import { getTeam } from '@/lib/crm/leads';
 import { APPOINTMENT_STATUSES, type AppointmentChannel, type AppointmentStatus } from '@/lib/crm/sla';
-import { listAppointments } from '@/lib/crm/slaData';
+import { listAppointments, appointmentWho } from '@/lib/crm/slaData';
 import { currentWorkspaceId } from '@/lib/crm/workspace';
 import { LocalTime } from '../leads/[id]/LeadClient';
 import AdminTopbar from '../AdminTopbar';
@@ -220,17 +220,20 @@ export default async function AppointmentsPage({
                       >
                         <span className={s.calendarDay}>{d.getUTCDate()}</span>
                         <div className={s.calendarEvents}>
-                          {dayRows.slice(0, 3).map((r) => (
-                            <Link
-                              key={r.id}
-                              href={`/admin/leads/${r.leadId}`}
-                              className={`${s.calendarEvent} ${s[`ev_${r.status}`]}`}
-                              title={`${clock(r.scheduledAt)} · ${r.leadName || r.leadEmail} · ${STATUS_LABEL[r.status]}`}
-                            >
-                              <b>{clock(r.scheduledAt)}</b>
-                              <span>{r.leadName || r.leadEmail}</span>
-                            </Link>
-                          ))}
+                          {dayRows.slice(0, 3).map((r) => {
+                            const who = appointmentWho(r);
+                            return (
+                              <Link
+                                key={r.id}
+                                href={who.href}
+                                className={`${s.calendarEvent} ${s[`ev_${r.status}`]}`}
+                                title={`${clock(r.scheduledAt)} · ${who.label} · ${STATUS_LABEL[r.status]}`}
+                              >
+                                <b>{clock(r.scheduledAt)}</b>
+                                <span>{who.label}</span>
+                              </Link>
+                            );
+                          })}
                           {dayRows.length > 3 && (
                             <span className={s.calendarMore}>+{dayRows.length - 3} more</span>
                           )}
@@ -282,7 +285,7 @@ export default async function AppointmentsPage({
                     <ul className={s.calendarNextList}>
                       {nextUp.map((r) => (
                         <li key={r.id}>
-                          <Link href={`/admin/leads/${r.leadId}`}>{r.leadName || r.leadEmail}</Link>
+                          <Link href={appointmentWho(r).href}>{appointmentWho(r).label}</Link>
                           <span><LocalTime iso={r.scheduledAt.toISOString()} /></span>
                         </li>
                       ))}
@@ -313,10 +316,10 @@ export default async function AppointmentsPage({
                       {rows.map((r) => (
                         <tr key={r.id}>
                           <td>
-                            <Link className={admin.rowLink} href={`/admin/leads/${r.leadId}`}>
-                              <span className={admin.cellPrimary}>{r.leadName || r.leadEmail}</span>
+                            <Link className={admin.rowLink} href={appointmentWho(r).href}>
+                              <span className={admin.cellPrimary}>{appointmentWho(r).label}</span>
                             </Link>
-                            <span className={`${admin.cellSecondary} ${admin.mono}`}>{r.leadEmail}</span>
+                            <span className={`${admin.cellSecondary} ${admin.mono}`}>{appointmentWho(r).sub}</span>
                           </td>
                           <td>
                             <span className={admin.cellPrimary}>{CHANNEL_LABEL[r.bookedByChannel]}</span>

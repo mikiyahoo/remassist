@@ -51,6 +51,30 @@ export default function AdminNav({ showTeam }: { showTeam: boolean }) {
 
       <div className={styles.navGroup}>
         <div className={styles.navGroupTitle}>CRM</div>
+        <Link {...link('/admin/leads')} href="/admin/leads">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 12h5l2 3h4l2-3h5" />
+            <path d="M4 5h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" />
+          </svg>
+          <span>Leads</span>
+        </Link>
+        <Link {...link('/admin/deals')} href="/admin/deals">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="4" width="5" height="16" rx="1.5" />
+            <rect x="10" y="4" width="5" height="11" rx="1.5" />
+            <rect x="17" y="4" width="4" height="7" rx="1.5" />
+          </svg>
+          <span>Deals</span>
+        </Link>
+        <Link {...link('/admin/agent')} href="/admin/agent">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 13a8 8 0 0 1 16 0" />
+            <rect x="2.5" y="13" width="4" height="6" rx="1.5" />
+            <rect x="17.5" y="13" width="4" height="6" rx="1.5" />
+            <path d="M20 19a4 4 0 0 1-4 3h-3" />
+          </svg>
+          <span>Agent desk</span>
+        </Link>
         <Link {...link('/admin/tasks')} href="/admin/tasks">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <rect x="4" y="4" width="16" height="17" rx="2" />

@@ -5748,3 +5748,5 @@ a.glanceRow:hover { color: var(--blue-700); }
   :global(html[data-sidebar='collapsed']) .navScroll { scrollbar-width: none; }
   :global(html[data-sidebar='collapsed']) .navScroll::-webkit-scrollbar { display: none; }
 }
+/* Top sources: start at the top of its card, not centred in a tall column. */
+.colStack > .panel > .sources { flex: 0 0 auto; justify-content: flex-start; }

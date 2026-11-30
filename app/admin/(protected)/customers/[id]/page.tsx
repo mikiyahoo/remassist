@@ -22,7 +22,10 @@ import {
   archiveFile, setEngagementOwner, setEngagementStatus, setStepDone, updateContract, updateRoles, updateTerms, uploadEngagementFile,
 } from '../actions';
 import BillingSection from '../../invoices/BillingSection';
-import { canEditLeads } from '@/lib/auth/roles';
+import { SlaForm } from '../SlaClient';
+import { saveSlaAction } from '../slaActions';
+import { formatSeconds, readClientSla, weeklyHours } from '@/lib/crm/slaConfig';
+import { canEditLeads, canManageCrmSettings } from '@/lib/auth/roles';
 import admin from '../../../admin.module.css';
 import s from '../../crm.module.css';
 
@@ -38,6 +41,7 @@ const TABS = [
   { key: 'contract', label: 'Contract' },
   { key: 'delivery', label: 'Delivery' },
   { key: 'billing', label: 'Billing' },
+  { key: 'sla', label: 'SLA' },
 ] as const;
 type Tab = (typeof TABS)[number]['key'];
 
@@ -61,6 +65,7 @@ export default async function CustomerPage({ params, searchParams }: {
   const ob = onboardingProgress(steps);
   const rn = renewalState(e.renewalDate, e.noticeDays, isoDay(new Date()));
   const names = new Map(team.map((m) => [m.id, m.name]));
+  const sla = readClientSla(e.custom as Record<string, unknown> | null);
   const name = company?.name ?? e.title;
   const services = SERVICES.map((x) => x.name).filter((n) => n !== 'All Services');
   const href = (t: Tab) => (t === 'engagement' ? `/admin/customers/${e.id}` : `/admin/customers/${e.id}?tab=${t}`);
@@ -204,6 +209,24 @@ export default async function CustomerPage({ params, searchParams }: {
                     toggle={setStepDone.bind(null, e.id)}
                   />
                 </div>
+              </section>
+            )}
+
+            {tab === 'sla' && (
+              <section className={s.card}>
+                <div className={s.cardHead}>
+                  <h2 className={s.cardTitle}>Service-level agreement</h2>
+                  <span className={s.cardNote}>{sla.enabled ? `On · ${weeklyHours(sla)} h/week · ${sla.timezone.replace('_', ' ')}` : 'Off'}</span>
+                </div>
+                {canManageCrmSettings(me.role) ? (
+                  <SlaForm action={saveSlaAction.bind(null, e.id)} values={sla} team={team.map((m) => ({ id: m.id, name: m.name }))} />
+                ) : (
+                  <p className={s.padNote}>
+                    {sla.enabled
+                      ? `Call new leads within ${formatSeconds(sla.targetSec)} (limit ${formatSeconds(sla.limitSec)}); ${sla.uptimePct}% uptime over ${weeklyHours(sla)} scheduled hours a week. An admin can change these terms.`
+                      : 'No SLA for this customer. An admin can switch one on here.'}
+                  </p>
+                )}
               </section>
             )}
 

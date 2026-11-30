@@ -1,7 +1,7 @@
 import { isDatabaseConfigured } from '@/db';
 import { cronAuthorised } from '@/lib/crm/automation';
-import { isWithinSlaCoverage, SLA_LIMIT_SECONDS } from '@/lib/crm/sla';
-import { openSlaBreachLeads, onlineAgentCount, hasOpenCriticalIncident, openCriticalIncident } from '@/lib/crm/slaData';
+import { formatSeconds, inCoverage } from '@/lib/crm/slaConfig';
+import { connectedAgents, openCoverageIncident, overdueClientLeads, slaCustomers } from '@/lib/crm/slaClientData';
 import { currentWorkspaceId } from '@/lib/crm/workspace';
 import { notifyText } from '@/lib/notify';
 import { SITE_URL } from '@/lib/site';
@@ -9,16 +9,17 @@ import { SITE_URL } from '@/lib/site';
 export const dynamic = 'force-dynamic';
 
 /**
- * POST /api/cron/sla-watchdog
+ * POST /api/cron/sla-watchdog — every 5 minutes.
  *
- * Runs every 5 minutes (via cron job or systemd timer). Checks:
+ * For each customer with an SLA switched on, and only while its roster says
+ * someone should be working:
+ * 1. Speed to lead: leads that count and are still not called past the
+ *    customer's limit → notify the team.
+ * 2. Coverage gap: no agent connected for longer than the customer's critical
+ *    gap → open a critical incident for that customer (once) and notify.
  *
- * 1. Speed-to-Lead: any non-excluded lead waiting > 3 minutes without a first
- *    dial during the 9am–9pm ET SLA window → notify CSM.
- * 2. 15-minute coverage gap: if zero agents have an active heartbeat for
- *    > 15 minutes during coverage hours → open a Critical Incident + notify.
- *
- * Returns a JSON summary for cron log inspection. Protected by x-cron-secret.
+ * Returns a JSON summary for the cron log. Protected by x-cron-secret.
+ * ?dry=1 reports without notifying or writing.
  */
 export async function POST(req: Request) {
   if (!cronAuthorised(req.headers.get('x-cron-secret'))) {
@@ -31,56 +32,34 @@ export async function POST(req: Request) {
   const now = new Date();
   const ws = currentWorkspaceId();
   const dry = new URL(req.url).searchParams.get('dry') === '1';
-  const withinWindow = isWithinSlaCoverage(now);
+  const customers = await slaCustomers(ws);
+  const checked: Array<{ customer: string; inCoverage: boolean; overdue: number; coverageGap: boolean; incidentOpened: boolean }> = [];
+  const notifications: string[] = [];
 
-  const result: {
-    checkedAt: string;
-    withinCoverageWindow: boolean;
-    slaBreaches: string[];
-    coverageGap: boolean;
-    incidentOpened: boolean;
-    appointmentReminders: number;
-    notifications: string[];
-  } = {
-    checkedAt: now.toISOString(),
-    withinCoverageWindow: withinWindow,
-    slaBreaches: [],
-    coverageGap: false,
-    incidentOpened: false,
-    appointmentReminders: 0,
-    notifications: [],
-  };
+  for (const c of customers) {
+    const covering = inCoverage(c.sla, now);
+    const row = { customer: c.name, inCoverage: covering, overdue: 0, coverageGap: false, incidentOpened: false };
+    checked.push(row);
+    if (!covering) continue;
 
-  if (withinWindow) {
-    // ── 1. Speed-to-Lead: flag leads > SLA_LIMIT_SECONDS with no first dial ──
-    const breached = await openSlaBreachLeads(ws, SLA_LIMIT_SECONDS, now);
-    for (const lead of breached) {
-      const waitSec = Math.round((now.getTime() - lead.createdAt.getTime()) / 1000);
-      const msg = `🚨 *SLA Breach* — Lead "${lead.name || lead.email}" has not been called after ${Math.round(waitSec / 60)} min (${waitSec}s). ${SITE_URL}/admin/leads/${lead.id}`;
-      result.slaBreaches.push(lead.id);
-      if (!dry) await notifyText(msg);
-      result.notifications.push(msg);
+    const overdue = await overdueClientLeads(ws, c.id, c.sla.limitSec, now);
+    row.overdue = overdue.length;
+    for (const l of overdue) {
+      const waited = Math.round((now.getTime() - l.receivedAt.getTime()) / 1000);
+      notifications.push(`⏱ ${c.name}: a lead has waited ${formatSeconds(waited)} without a call (limit ${formatSeconds(c.sla.limitSec)}). ${l.externalRef}`);
     }
 
-    // ── 2. 15-minute coverage gap: zero agents with heartbeat in last 15 min ─
-    const GAP_THRESHOLD_SEC = 15 * 60;
-    const online = await onlineAgentCount(ws, GAP_THRESHOLD_SEC, now);
+    const online = await connectedAgents(ws, c.id, c.sla.gapMinutes * 60, now);
     if (online === 0) {
-      result.coverageGap = true;
-      const alreadyOpen = await hasOpenCriticalIncident(ws, now);
-      if (!alreadyOpen) {
-        const title = 'Critical: No REM agent online';
-        const summary = `No agent heartbeat detected during SLA coverage hours (9am–9pm ET) for > 15 minutes. Detected at ${now.toISOString()}.`;
-        if (!dry) {
-          await openCriticalIncident(ws, title, summary);
-        }
-        const msg = `🚨 *CRITICAL* — ${title}. ${summary} Acknowledge in admin: ${SITE_URL}/admin`;
-        if (!dry) await notifyText(msg);
-        result.notifications.push(msg);
-        result.incidentOpened = !dry;
-      }
+      row.coverageGap = true;
+      const title = `No agent connected for ${c.name}`;
+      const summary = `No agent heartbeat for ${c.name} for over ${c.sla.gapMinutes} minutes during rostered hours. Detected ${now.toISOString()}.`;
+      const opened = dry ? false : await openCoverageIncident(ws, c.id, title, summary);
+      row.incidentOpened = opened;
+      if (opened) notifications.push(`🚨 CRITICAL: ${title}. ${summary} ${SITE_URL}/admin/sla-incidents`);
     }
   }
 
-  return Response.json({ ok: true, ...result });
+  if (!dry) for (const m of notifications) await notifyText(m);
+  return Response.json({ ok: true, checkedAt: now.toISOString(), customers: checked, notifications });
 }

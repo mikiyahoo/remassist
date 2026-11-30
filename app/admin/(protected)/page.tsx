@@ -15,7 +15,7 @@ import {
 import styles from '../admin.module.css';
 import AdminTopbar from './AdminTopbar';
 import { currentWorkspaceId } from '@/lib/crm/workspace';
-import { activityStream, comingUp, dashboardNumbers, topOpenDeals } from '@/lib/crm/reportsData';
+import { comingUp, dashboardNumbers, topOpenDeals } from '@/lib/crm/reportsData';
 import { listOnlineAgents } from '@/lib/crm/slaData';
 import { change } from '@/lib/crm/reports';
 import { effectiveProbability, formatMoney, formatMoneyShort } from '@/lib/crm/money';
@@ -158,8 +158,8 @@ export default async function DashboardPage() {
     year: 'numeric',
   }).format(today);
   const ws = currentWorkspaceId();
-  const [crm, topDeals, upcoming, stream, onlineAgents] = await Promise.all([
-    dashboardNumbers(ws, user.id), topOpenDeals(ws), comingUp(ws, user.id), activityStream(ws), listOnlineAgents(ws),
+  const [crm, topDeals, upcoming, onlineAgents] = await Promise.all([
+    dashboardNumbers(ws, user.id), topOpenDeals(ws), comingUp(ws, user.id), listOnlineAgents(ws),
   ]);
   const leadsChange = change(crm.leads30, crm.leadsPrev30);
   /* Weighted pipeline as a share of the full pipeline: the average chance an open deal closes. */
@@ -323,7 +323,7 @@ export default async function DashboardPage() {
                       <span>
                         <span className={`${s.avatar} ${s.avatarXs} ${s.inlineAvatar}`} aria-hidden="true">{initials(who)}</span>
                         <b>{who}</b>
-                        <span className={s.cardNote}> · {a.shiftType.replace('_', ' ')}</span>
+                        <span className={s.cardNote}> · {a.slotLabel ?? a.shiftType?.replace('_', ' ') ?? 'on shift'}</span>
                       </span>
                       <span className={s.miniMeta}><LocalTime iso={a.lastHeartbeatAt.toISOString()} /></span>
                     </li>
@@ -334,7 +334,8 @@ export default async function DashboardPage() {
           </section>
         </div>
 
-        <div className={`${s.dashMain} ${styles.section}`}>
+        {/* Recent leads, full width; the team's activity has its own page (top menu). */}
+        <div className={styles.section}>
           <section className={styles.panel}>
             <div className={styles.panelHead}>
               <div>
@@ -406,40 +407,6 @@ export default async function DashboardPage() {
               </div>
             )}
           </section>
-
-          <section className={s.card}>
-            <div className={s.cardHead}>
-              <h2 className={s.cardTitle}>Activity</h2>
-              <span className={s.cardNote}>Latest {Math.min(stream.length, 6)} of {stream.length}</span>
-            </div>
-            {stream.length === 0 ? (
-              <div className={s.compactEmpty}>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 8v4l3 2" /></svg>
-                <strong>No activity yet</strong>
-                <span>Notes, calls, status changes and new leads appear here.</span>
-              </div>
-            ) : (
-              <ul className={s.miniList}>
-                {stream.slice(0, 6).map((a) => {
-                  const target = a.dealId ? { href: `/admin/deals/${a.dealId}`, name: a.dealTitle }
-                    : a.engagementId ? { href: `/admin/customers/${a.engagementId}`, name: a.engagementTitle }
-                    : a.leadId ? { href: `/admin/leads/${a.leadId}`, name: a.leadName }
-                    : a.companyId ? { href: `/admin/companies/${a.companyId}`, name: a.companyName } : null;
-                  const who = a.actorName?.trim() || a.actorEmail || 'System';
-                  return (
-                    <li key={a.id}>
-                      <span>
-                        <span className={`${s.avatar} ${s.avatarXs} ${s.inlineAvatar}`} aria-hidden="true">{initials(who)}</span>
-                        <b>{who}</b> {ACTIVITY_VERBS[a.type] ?? 'updated'}{' '}
-                        {target && target.name ? <Link href={target.href}>{target.name}</Link> : null}
-                      </span>
-                      <span className={s.miniMeta}><LocalTime iso={a.occurredAt.toISOString()} /></span>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
         </div>
 
         {/* Site health and configuration alerts. */}
@@ -476,14 +443,4 @@ export default async function DashboardPage() {
   );
 }
 
-const ACTIVITY_VERBS: Record<string, string> = {
-  note: 'added a note on',
-  call: 'logged a call with',
-  email: 'emailed',
-  meeting: 'met',
-  status_change: 'changed the status of',
-  owner_change: 'reassigned',
-  stage_change: 'moved',
-  file: 'added a file to',
-  system: 'updated',
-};
+

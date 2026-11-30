@@ -5,17 +5,16 @@ import { usePathname } from 'next/navigation';
 import styles from '../admin.module.css';
 
 /**
- * The pill menu at the top of every admin page: the CRM's main areas, with
- * the current one filled. The sidebar still lists everything; this is the
- * short path between the screens used all day.
+ * The pill menu at the top of every admin page: the overview areas, with
+ * the current one filled. Working lists (leads, deals, tasks…) live in the
+ * sidebar; nothing appears in both.
  */
 const ITEMS = [
   { href: '/admin', label: 'Dashboard', exact: true },
-  { href: '/admin/leads', label: 'Leads' },
-  { href: '/admin/deals', label: 'Deals' },
   { href: '/admin/customers', label: 'Customers' },
   { href: '/admin/invoices', label: 'Invoices' },
   { href: '/admin/reports', label: 'Reports' },
+  { href: '/admin/activity', label: 'Activity' },
 ] as const;
 
 export default function TopMenu() {

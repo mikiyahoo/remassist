@@ -28,14 +28,26 @@ export const dynamic = 'force-dynamic';
 
 const LIFECYCLE: Record<string, string> = { prospect: 'Prospect', customer: 'Customer', former: 'Former customer' };
 
-export default async function CompanyPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+const TABS = [
+  { key: 'overview', label: 'Overview' },
+  { key: 'billing', label: 'Billing' },
+  { key: 'details', label: 'Details' },
+  { key: 'activity', label: 'Activity' },
+] as const;
+type Tab = (typeof TABS)[number]['key'];
+
+export default async function CompanyPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> }) {
+  const [{ id }, sp] = await Promise.all([params, searchParams]);
   if (!isDatabaseConfigured() || !/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const me = await requireUser();
   const ws = currentWorkspaceId();
   const [detail, team, customerOf] = await Promise.all([getCompanyDetail(ws, id), getTeam(), engagementsForCompany(ws, id)]);
   if (!detail) notFound();
   const { company, contacts, deals, leads, timeline, tasks } = detail;
+  /* Billing only exists for customers; anyone else lands on Overview. */
+  const tabs = TABS.filter((t) => t.key !== 'billing' || customerOf.length > 0);
+  const tab: Tab = tabs.some((t) => t.key === sp.tab) ? (sp.tab as Tab) : 'overview';
+  const tabHref = (k: Tab) => (k === 'overview' ? `/admin/companies/${id}` : `/admin/companies/${id}?tab=${k}`);
 
   const open = deals.filter((d) => d.stageKind === 'open');
   const won = deals.filter((d) => d.stageKind === 'won');
@@ -92,81 +104,104 @@ export default async function CompanyPage({ params }: { params: Promise<{ id: st
           </aside>
 
           <div className={s.mainCol}>
-            {customerOf.length > 0 && (
-              <section className={s.card}>
-                <div className={s.cardHead}>
-                  <h2 className={s.cardTitle}>Customer engagements</h2>
-                  <Link className={s.doneToggle} href="/admin/customers">All customers</Link>
-                </div>
-                <div className={admin.tableWrap}>
-                  <table className={admin.table}>
-                    <thead><tr><th scope="col">Engagement</th><th scope="col">Status</th><th scope="col">Monthly</th><th scope="col">Renews</th></tr></thead>
-                    <tbody>
-                      {customerOf.map((c) => (
-                        <tr key={c.id}>
-                          <td><Link className={admin.rowLink} href={`/admin/customers/${c.id}`}><span className={admin.cellPrimary}>{c.title}</span></Link></td>
-                          <td><span className={`${s.badge} ${s[`s_${c.status}`]}`}>{ENGAGEMENT_STATUS_LABELS[c.status as EngagementStatus]}</span></td>
-                          <td className={admin.nowrap}>{formatMoney(c.monthlyValueCents, c.currency)}</td>
-                          <td className={admin.nowrap}>{c.renewalDate ?? '—'}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </section>
+            <nav className={s.tabs} aria-label="Company sections">
+              {tabs.map((t) => (
+                <Link key={t.key} href={tabHref(t.key)} scroll={false} className={`${s.tab} ${tab === t.key ? s.tabOn : ''}`} aria-current={tab === t.key ? 'page' : undefined}>
+                  {t.label}{t.key === 'activity' && timeline.length ? ` · ${timeline.length}` : ''}
+                </Link>
+              ))}
+            </nav>
+
+            {tab === 'overview' && (
+              <>
+                {customerOf.length > 0 && (
+                  <section className={s.card}>
+                    <div className={s.cardHead}>
+                      <h2 className={s.cardTitle}>Customer engagements</h2>
+                      <Link className={s.doneToggle} href="/admin/customers">All customers</Link>
+                    </div>
+                    <div className={admin.tableWrap}>
+                      <table className={admin.table}>
+                        <thead><tr><th scope="col">Engagement</th><th scope="col">Status</th><th scope="col">Monthly</th><th scope="col">Renews</th></tr></thead>
+                        <tbody>
+                          {customerOf.map((c) => (
+                            <tr key={c.id}>
+                              <td><Link className={admin.rowLink} href={`/admin/customers/${c.id}`}><span className={admin.cellPrimary}>{c.title}</span></Link></td>
+                              <td><span className={`${s.badge} ${s[`s_${c.status}`]}`}>{ENGAGEMENT_STATUS_LABELS[c.status as EngagementStatus]}</span></td>
+                              <td className={admin.nowrap}>{formatMoney(c.monthlyValueCents, c.currency)}</td>
+                              <td className={admin.nowrap}>{c.renewalDate ?? '—'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+                )}
+                <section className={s.card}>
+                  <div className={s.cardHead}>
+                    <h2 className={s.cardTitle}>Deals</h2>
+                    <Link className={s.doneToggle} href="/admin/deals/new">New deal</Link>
+                  </div>
+                  {deals.length === 0 ? (
+                    <p className={admin.empty}><strong>No deals yet</strong>Deals appear here when a lead from this company is converted.</p>
+                  ) : (
+                    <div className={admin.tableWrap}>
+                      <table className={admin.table}>
+                        <thead><tr><th scope="col">Deal</th><th scope="col">Stage</th><th scope="col">Monthly value</th><th scope="col">Close</th></tr></thead>
+                        <tbody>
+                          {deals.map((d) => (
+                            <tr key={d.id}>
+                              <td><Link className={admin.rowLink} href={`/admin/deals/${d.id}`}><span className={admin.cellPrimary}>{d.title}</span></Link></td>
+                              <td>{d.stageName}</td>
+                              <td className={admin.nowrap}>{formatMoney(d.monthlyValueCents, d.currency)}</td>
+                              <td className={admin.nowrap}>
+                                {d.closedAt ? <LocalTime iso={d.closedAt.toISOString()} mode="date" /> : d.expectedClose ?? '—'}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+              </>
             )}
-            {customerOf.length > 0 && <BillingSection ws={ws} companyId={company.id} engagementId={customerOf.length === 1 ? customerOf[0].id : null} canEdit={canEditLeads(me.role)} />}
-            <section className={s.card}>
-              <div className={s.cardHead}>
-                <h2 className={s.cardTitle}>Deals</h2>
-                <Link className={s.doneToggle} href="/admin/deals/new">New deal</Link>
-              </div>
-              {deals.length === 0 ? (
-                <p className={admin.empty}><strong>No deals yet</strong>Deals appear here when a lead from this company is converted.</p>
-              ) : (
-                <div className={admin.tableWrap}>
-                  <table className={admin.table}>
-                    <thead><tr><th scope="col">Deal</th><th scope="col">Stage</th><th scope="col">Monthly value</th><th scope="col">Close</th></tr></thead>
-                    <tbody>
-                      {deals.map((d) => (
-                        <tr key={d.id}>
-                          <td><Link className={admin.rowLink} href={`/admin/deals/${d.id}`}><span className={admin.cellPrimary}>{d.title}</span></Link></td>
-                          <td>{d.stageName}</td>
-                          <td className={admin.nowrap}>{formatMoney(d.monthlyValueCents, d.currency)}</td>
-                          <td className={admin.nowrap}>
-                            {d.closedAt ? <LocalTime iso={d.closedAt.toISOString()} mode="date" /> : d.expectedClose ?? '—'}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </section>
 
-            <details className={s.card}>
-              <summary className={s.cardHead} style={{ cursor: 'pointer' }}>
-                <span className={s.cardTitle}>Details and contacts</span>
-                <span className={s.cardNote}>Edit the company, add a person</span>
-              </summary>
-              <CompanyDetailsForm
-                action={updateCompany.bind(null, company.id)}
-                values={{ name: company.name, website: company.website ?? company.domain, industry: company.industry, size: company.size, country: company.country }}
-              />
-              <div className={s.cardHead} style={{ borderTop: '1px solid var(--hairline)' }}>
-                <h3 className={s.cardTitle}>Add a contact</h3>
-              </div>
-              <AddContactForm action={addContact.bind(null, company.id)} />
-            </details>
+            {tab === 'billing' && customerOf.length > 0 && (
+              <BillingSection ws={ws} companyId={company.id} engagementId={customerOf.length === 1 ? customerOf[0].id : null} canEdit={canEditLeads(me.role)} />
+            )}
 
-            <Composer
-              note={addRecordNote.bind(null, 'company', company.id)}
-              call={logRecordCall.bind(null, 'company', company.id)}
-              task={addRecordTask.bind(null, 'company', company.id)}
-              team={team}
-              me={me.id}
-            />
-            <TimelineCard items={timeline} subject="company" />
+            {tab === 'details' && (
+              <>
+                <section className={s.card}>
+                  <div className={s.cardHead}>
+                    <h2 className={s.cardTitle}>Company details</h2>
+                    <span className={s.cardNote}>Name, website, industry, size, country</span>
+                  </div>
+                  <CompanyDetailsForm
+                    action={updateCompany.bind(null, company.id)}
+                    values={{ name: company.name, website: company.website ?? company.domain, industry: company.industry, size: company.size, country: company.country }}
+                  />
+                  <div className={s.cardHead} style={{ borderTop: '1px solid var(--hairline)' }}>
+                    <h3 className={s.cardTitle}>Add a contact</h3>
+                  </div>
+                  <AddContactForm action={addContact.bind(null, company.id)} />
+                </section>
+              </>
+            )}
+
+            {tab === 'activity' && (
+              <>
+                <Composer
+                  note={addRecordNote.bind(null, 'company', company.id)}
+                  call={logRecordCall.bind(null, 'company', company.id)}
+                  task={addRecordTask.bind(null, 'company', company.id)}
+                  team={team}
+                  me={me.id}
+                />
+                <TimelineCard items={timeline} subject="company" />
+              </>
+            )}
           </div>
 
           <aside className={s.railCol} aria-label="Account summary">

@@ -6,7 +6,6 @@ import { mergeAttribution } from '@/lib/analytics/attribution';
 import { rateLimit } from '@/lib/rate-limit';
 import { notifyNewLead } from '@/lib/notify';
 import { scoreLead } from '@/lib/crm/scoring';
-import { classifyLeadSla } from '@/lib/crm/sla';
 import { logActivity, recordEvent } from '@/lib/crm/events';
 import { currentWorkspaceId } from '@/lib/crm/workspace';
 import { applyInboundAutomation } from '@/lib/crm/automationData';
@@ -70,9 +69,11 @@ export async function POST(req: Request) {
       : null,
   });
   const workspaceId = currentWorkspaceId();
-  const now = new Date();
   const hasValidPhone = Boolean(cols.phone && cols.phone.replace(/\D/g, '').length >= 10);
-  const slaExclusionReason = classifyLeadSla({ createdAt: now, hasValidPhone });
+  /* Our own website leads follow lead automation (business hours, Addis);
+     customer SLAs are measured on the agent desk. Only a missing or invalid
+     number marks a website lead as excused. */
+  const slaExclusionReason = hasValidPhone ? 'none' : 'invalid_phone';
 
   try {
     const db = getDb();

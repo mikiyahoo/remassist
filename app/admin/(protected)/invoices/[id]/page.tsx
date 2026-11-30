@@ -100,7 +100,6 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                 {inv.viewedAt && <KV label="Client opened"><LocalTime iso={inv.viewedAt.toISOString()} /></KV>}
                 {inv.voidedAt && <KV label="Voided"><LocalTime iso={inv.voidedAt.toISOString()} mode="date" />{inv.voidReason ? ` — ${inv.voidReason}` : ''}</KV>}
                 {!parties.buyer.email && <p className={s.cardNote}>No billing email for this customer. <Link href={`/admin/companies/${inv.companyId}`}>Add billing details</Link>.</p>}
-                {!billing.bankDetails && <p className={s.cardNote}>Your bank details are not set, so the invoice has no payment instructions. An admin can add them in CRM settings.</p>}
               </div>
               {canEdit && (
                 <InvoiceActions status={inv.status} link={link} issue={issueInvoiceAction.bind(null, inv.id)} remove={deleteInvoiceDraft.bind(null, inv.id)} />
