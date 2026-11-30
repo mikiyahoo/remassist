@@ -9,7 +9,6 @@ import {
   AtAGlance,
   SystemAlerts,
   LeadPipeline,
-  LeadActivity,
   SourceTag,
   TopSources,
 } from './DashboardPanels';
@@ -163,59 +162,98 @@ export default async function DashboardPage() {
     dashboardNumbers(ws, user.id), topOpenDeals(ws), comingUp(ws, user.id), activityStream(ws), listOnlineAgents(ws),
   ]);
   const leadsChange = change(crm.leads30, crm.leadsPrev30);
-  const waitingMsg = untouched === 0 ? 'every lead has had a first response' : `${untouched} ${untouched === 1 ? 'lead is' : 'leads are'} waiting for a first response`;
-  const livePosts = Number(postCounts[0]?.live ?? 0);
-  const publishedPostsMsg = `${livePosts} published post${livePosts === 1 ? '' : 's'}`;
+  /* Weighted pipeline as a share of the full pipeline: the average chance an open deal closes. */
+  const winChance = crm.pipeline > 0 ? Math.round((crm.weighted / crm.pipeline) * 100) : 0;
+  const dayMax = Math.max(1, ...days.map((d) => d.n));
 
   return (
     <>
       <AdminTopbar
         title="Dashboard"
-        subtitle="Everything the system has captured"
-        action={
-          <Link href="/admin/content/posts/new" className={styles.btnHeader}>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <line x1="12" y1="5" x2="12" y2="19" />
-              <line x1="5" y1="12" x2="19" y2="12" />
-            </svg>
-            New post
-          </Link>
-        }
+        subtitle={`Welcome back, ${firstName}. Here is the business at a glance.`}
       />
 
       <div className={styles.view}>
-        {/* Greeting Section */}
-        <div className={styles.greeting}>
-          <h2 className={styles.greetingTitle}>Welcome back, {firstName}.</h2>
-          <p className={styles.greetingSub}>
-            <span className={styles.greetingDate}>{todayFormatted}</span> · {waitingMsg} · {publishedPostsMsg}
-          </p>
+        {/* Row 1: revenue as the one coloured card, then what needs a reply and what is overdue. */}
+        <div className={`${s.ovGrid} ${styles.section}`}>
+          <Link href="/admin/customers" className={s.ovHero} aria-label={`Monthly recurring revenue ${formatMoney(crm.mrr)}, open customers`}>
+            <span className={s.ovHeroLabel}>Monthly recurring revenue · {todayFormatted}</span>
+            <span className={s.ovHeroValue}>{formatMoney(crm.mrr)}<small>/mo</small></span>
+            <span className={s.ovHeroFoot}>
+              <span className={s.ovHeroNote}>
+                {crm.customers} live {crm.customers === 1 ? 'customer' : 'customers'} · {formatMoneyShort(crm.pipeline)}/mo in open deals
+                {crm.pipeline > 0 ? `, ${winChance}% average win chance` : ''}
+              </span>
+              <span className={s.ovTicks} aria-hidden="true">
+                {Array.from({ length: 40 }, (_, i) => <i key={i} data-on={i < Math.round(winChance * 0.4) ? '' : undefined} />)}
+              </span>
+            </span>
+          </Link>
+
+          <Link href="/admin/leads?status=new" className={s.ovCard}>
+            <span className={s.ovCardHead}>Awaiting a first reply <span className={s.ovArrow} aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9" /></svg></span></span>
+            <span className={s.ovBig}>{String(untouched).padStart(2, '0')}</span>
+            <span>
+              <span className={s.ovBars} aria-hidden="true">
+                {Array.from({ length: 4 }, (_, i) => <i key={i} data-on={i < Math.min(4, untouched) ? '' : undefined} />)}
+              </span>
+              <span className={`${s.ovHint} ${untouched ? s.ovHintAlert : s.ovHintGood}`}>{untouched ? 'Reply to these first' : 'Every lead has had a reply'}</span>
+            </span>
+          </Link>
+
+          <Link href="/admin/tasks?view=overdue" className={`${s.ovCard} ${s.ovCardSoft}`}>
+            <span className={s.ovCardHead}>My overdue tasks <span className={s.ovArrow} aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9" /></svg></span></span>
+            <span className={s.ovBig}>{String(crm.overdueMine).padStart(2, '0')}<small>{crm.overdueAll > crm.overdueMine ? ` / ${crm.overdueAll}` : ''}</small></span>
+            <span className={s.ovHint}>{crm.overdueAll > crm.overdueMine ? `${crm.overdueAll} overdue across the team` : crm.overdueMine ? 'Due before now' : 'Nothing overdue'}</span>
+          </Link>
         </div>
 
-        {/* CRM headline numbers: each opens the list behind it. */}
-        <div className={`${s.kpis} ${styles.section}`}>
-          <Kpi href="/admin/leads?status=new" label="Awaiting a first response" value={String(untouched)}
-            hint={untouched > 0 ? 'Reply to these first' : 'All caught up'} tone={untouched > 0 ? 'down' : 'up'} />
-          <Kpi href="/admin/leads" label="New leads, last 30 days" value={String(crm.leads30)}
-            hint={leadsChange === null ? `${crm.leadsPrev30} in the 30 days before` : `${leadsChange > 0 ? '+' : ''}${leadsChange}% on the 30 days before`}
-            tone={leadsChange === null ? undefined : leadsChange >= 0 ? 'up' : 'down'} />
-          <Kpi href="/admin/deals" label="Open pipeline" value={`${formatMoneyShort(crm.pipeline)}/mo`}
-            hint={`${crm.openDeals} open ${crm.openDeals === 1 ? 'deal' : 'deals'} · ${formatMoneyShort(crm.weighted)} weighted`} />
-          <Kpi href="/admin/customers" label="Monthly recurring revenue" value={`${formatMoneyShort(crm.mrr)}/mo`}
-            hint={`${crm.customers} live ${crm.customers === 1 ? 'customer' : 'customers'}`} />
-          <Kpi href="/admin/tasks?view=overdue" label="My overdue tasks" value={String(crm.overdueMine)}
-            hint={crm.overdueAll > crm.overdueMine ? `${crm.overdueAll} across the team` : crm.overdueMine ? 'Due before now' : 'Nothing overdue'}
-            tone={crm.overdueMine > 0 ? 'down' : 'up'} />
+        {/* Row 2: lead flow over two weeks, and the pipeline behind the revenue. */}
+        <div className={`${s.ovWide} ${styles.section}`}>
+          <section className={s.card} aria-label="New leads, last 14 days">
+            <div className={s.cardHead}>
+              <h2 className={s.cardTitle}>New leads</h2>
+              <Link className={s.doneToggle} href="/admin/reports">Reports</Link>
+            </div>
+            <div className={s.ovChart}>
+              <div className={s.ovChartNum}>
+                <span className={s.ovBig}>{crm.leads30}</span>
+                <span className={s.ovHint}>in the last 30 days</span>
+                <span className={`${s.ovHint} ${leadsChange === null ? '' : leadsChange >= 0 ? s.ovHintGood : s.ovHintAlert}`}>
+                  {leadsChange === null ? `${crm.leadsPrev30} in the 30 days before` : `${leadsChange > 0 ? '+' : ''}${leadsChange}% on the 30 days before`}
+                </span>
+              </div>
+              <div className={s.ovChartBars} role="img" aria-label={`Leads per day over 14 days: ${days.map((d) => `${d.label} ${d.n}`).join(', ')}`}>
+                {days.map((d) => (
+                  <span key={d.label} className={s.ovBar} data-today={d.today ? '' : undefined} title={`${d.label}: ${d.n}`}>
+                    <span style={{ height: `${Math.max(3, (d.n / dayMax) * 100)}%` }} />
+                    {d.today && <b style={{ bottom: `calc(${Math.max(3, (d.n / dayMax) * 100)}% + 6px)` }}>{d.n} today</b>}
+                  </span>
+                ))}
+              </div>
+            </div>
+            <div className={s.ovAxis} aria-hidden="true"><span>{days[0].label}</span><span>{days[7].label}</span><span>Today</span></div>
+          </section>
+
+          <Link href="/admin/deals" className={s.ovCard}>
+            <span className={s.ovCardHead}>Open pipeline <span className={s.ovArrow} aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9" /></svg></span></span>
+            <span className={s.ovBig}>{formatMoneyShort(crm.pipeline)}<small>/mo</small></span>
+            <span className={s.ovHint}>{crm.openDeals} open {crm.openDeals === 1 ? 'deal' : 'deals'} · {formatMoneyShort(crm.weighted)}/mo weighted by win chance</span>
+          </Link>
         </div>
 
-        <div className={`${s.dashGrid} ${styles.section}`}>
+        <div className={`${s.dashTriple} ${styles.section}`}>
           <section className={s.card}>
             <div className={s.cardHead}>
               <h2 className={s.cardTitle}>Top open deals</h2>
               <Link className={s.doneToggle} href="/admin/deals">Pipeline</Link>
             </div>
             {topDeals.length === 0 ? (
-              <p className={styles.empty}><strong>No open deals</strong>Convert a qualified lead to start the pipeline.</p>
+              <div className={s.compactEmpty}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="5" height="16" rx="1.5" /><rect x="10" y="4" width="5" height="11" rx="1.5" /><rect x="17" y="4" width="4" height="7" rx="1.5" /></svg>
+                <strong>No open deals</strong>
+                <span>Convert a qualified lead to start the pipeline.</span>
+              </div>
             ) : (
               <ul className={s.miniList}>
                 {topDeals.map((d) => (
@@ -237,7 +275,11 @@ export default async function DashboardPage() {
               <Link className={s.doneToggle} href="/admin/tasks">My tasks</Link>
             </div>
             {upcoming.tasks.length === 0 && upcoming.renewals.length === 0 ? (
-              <p className={styles.empty}><strong>Nothing due this week</strong>Tasks due in the next 7 days and renewals in the next 60 show here.</p>
+              <div className={s.compactEmpty}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4M16 2v4M3 10h18M8 15h3" /></svg>
+                <strong>Nothing due this week</strong>
+                <span>Tasks due in the next 7 days and renewals in the next 60 show here.</span>
+              </div>
             ) : (
               <ul className={s.miniList}>
                 {upcoming.tasks.map((t) => {
@@ -260,138 +302,147 @@ export default async function DashboardPage() {
               </ul>
             )}
           </section>
+
+          <section className={s.card}>
+            <div className={s.cardHead}>
+              <h2 className={s.cardTitle}>Agents online ({onlineAgents.length})</h2>
+              <span className={s.cardNote}>Last 5 minutes</span>
+            </div>
+            {onlineAgents.length === 0 ? (
+              <div className={s.compactEmpty}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.4" /><path d="M3 20v-1.4A4.6 4.6 0 0 1 7.6 14h2.8a4.6 4.6 0 0 1 4.6 4.6V20" /><path d="M16.5 4.6a3.4 3.4 0 0 1 0 6.6M21 20v-1.4a4.6 4.6 0 0 0-3.2-4.4" /></svg>
+                <strong>No agents online</strong>
+                <span>Shift heartbeats appear here once an agent checks in.</span>
+              </div>
+            ) : (
+              <ul className={s.miniList}>
+                {onlineAgents.map((a) => {
+                  const who = a.name?.trim() || a.email;
+                  return (
+                    <li key={a.sessionId}>
+                      <span>
+                        <span className={`${s.avatar} ${s.avatarXs} ${s.inlineAvatar}`} aria-hidden="true">{initials(who)}</span>
+                        <b>{who}</b>
+                        <span className={s.cardNote}> · {a.shiftType.replace('_', ' ')}</span>
+                      </span>
+                      <span className={s.miniMeta}><LocalTime iso={a.lastHeartbeatAt.toISOString()} /></span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
         </div>
 
-        <section className={`${s.card} ${styles.section}`}>
-          <div className={s.cardHead}>
-            <h2 className={s.cardTitle}>Agents online ({onlineAgents.length})</h2>
-            <span className={s.cardNote}>Active shift heartbeats in the last 5 minutes</span>
-          </div>
-          {onlineAgents.length === 0 ? (
-            <p className={styles.empty}><strong>No agents online</strong>Active shift sessions appear here once an agent checks in.</p>
-          ) : (
-            <ul className={s.miniList}>
-              {onlineAgents.map((a) => {
-                const who = a.name?.trim() || a.email;
-                return (
-                  <li key={a.sessionId}>
-                    <span>
-                      <span className={`${s.avatar} ${s.avatarXs} ${s.inlineAvatar}`} aria-hidden="true">{initials(who)}</span>
-                      <b>{who}</b>
-                      <span className={s.cardNote}> · {a.shiftType.replace('_', ' ')}</span>
-                    </span>
-                    <span className={s.miniMeta}><LocalTime iso={a.lastHeartbeatAt.toISOString()} /></span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
-
-        <section className={`${s.card} ${styles.section}`}>
-          <div className={s.cardHead}>
-            <h2 className={s.cardTitle}>Activity</h2>
-            <span className={s.cardNote}>The latest across leads, deals and customers</span>
-          </div>
-          {stream.length === 0 ? (
-            <p className={styles.empty}><strong>No activity yet</strong>Notes, calls, status changes and new leads appear here.</p>
-          ) : (
-            <ul className={s.miniList}>
-              {stream.map((a) => {
-                const target = a.dealId ? { href: `/admin/deals/${a.dealId}`, name: a.dealTitle }
-                  : a.engagementId ? { href: `/admin/customers/${a.engagementId}`, name: a.engagementTitle }
-                  : a.leadId ? { href: `/admin/leads/${a.leadId}`, name: a.leadName }
-                  : a.companyId ? { href: `/admin/companies/${a.companyId}`, name: a.companyName } : null;
-                const who = a.actorName?.trim() || a.actorEmail || 'System';
-                return (
-                  <li key={a.id}>
-                    <span>
-                      <span className={`${s.avatar} ${s.avatarXs} ${s.inlineAvatar}`} aria-hidden="true">{initials(who)}</span>
-                      <b>{who}</b> {ACTIVITY_VERBS[a.type] ?? 'updated'}{' '}
-                      {target && target.name ? <Link href={target.href}>{target.name}</Link> : null}
-                    </span>
-                    <span className={s.miniMeta}><LocalTime iso={a.occurredAt.toISOString()} /></span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
-
-        {/* ROW 2: Recent leads (Full Width — latest 5) */}
-        <section className={`${styles.panel} ${styles.section}`}>
-          <div className={styles.panelHead}>
-            <div>
-              <h2 className={styles.panelTitle}>Recent leads</h2>
-              <p className={styles.panelSub}>Newest submissions across the site</p>
+        <div className={`${s.dashMain} ${styles.section}`}>
+          <section className={styles.panel}>
+            <div className={styles.panelHead}>
+              <div>
+                <h2 className={styles.panelTitle}>Recent leads</h2>
+                <p className={styles.panelSub}>Newest submissions across the site</p>
+              </div>
+              <Link className={styles.panelLink} href="/admin/leads">View more →</Link>
             </div>
-            <Link className={styles.panelLink} href="/admin/leads">View more →</Link>
-          </div>
-          {recentLeads.length === 0 ? (
-            <p className={styles.empty}>
-              <strong>Nothing captured yet</strong>
-              Leads from the contact form, the fit finder and the pricing CTA all land here.
-            </p>
-          ) : (
-            <div className={styles.tableWrap}>
-              <table className={styles.table}>
-                <thead>
-                  <tr>
-                    <th>Lead</th>
-                    <th>Source</th>
-                    <th>Submitted</th>
-                    <th>Status</th>
-                    <th style={{ width: 44 }} aria-label="Open" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {recentLeads.map((l) => (
-                    <tr key={l.id}>
-                      <td>
-                        <Link className={styles.rowLink} href={`/admin/leads/${l.id}`}>
-                          <span className={styles.cellPrimary}>
-                            {l.name ?? 'No name given'}
-                          </span>
-                        </Link>
-                        <span className={`${styles.cellSecondary} ${styles.mono}`}>{l.email}</span>
-                      </td>
-                      <td className={styles.nowrap}>
-                        <SourceTag source={l.source} />
-                      </td>
-                      <td className={styles.nowrap}>
-                        <time
-                          dateTime={new Date(l.createdAt).toISOString()}
-                          title={formatDate(l.createdAt)}
-                          className={styles.relativeTime}
-                        >
-                          {formatRelativeTime(l.createdAt)}
-                        </time>
-                      </td>
-                      <td>
-                        <span className={`${styles.pill} ${styles[`s_${l.status}`]}`}>
-                          {l.status}
-                        </span>
-                      </td>
-                      <td style={{ textAlign: 'right' }}>
-                        <Link
-                          className={styles.iconBtn}
-                          href={`/admin/leads/${l.id}`}
-                          aria-label={`Open the lead${l.name ? ` from ${l.name}` : ''}`}
-                        >
-                          <svg viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="m9 5 7 7-7 7" />
-                          </svg>
-                        </Link>
-                      </td>
+            {recentLeads.length === 0 ? (
+              <p className={styles.empty}>
+                <strong>Nothing captured yet</strong>
+                Leads from the contact form, the fit finder and the pricing CTA all land here.
+              </p>
+            ) : (
+              <div className={styles.tableWrap}>
+                <table className={styles.table}>
+                  <thead>
+                    <tr>
+                      <th>Lead</th>
+                      <th>Source</th>
+                      <th>Submitted</th>
+                      <th>Status</th>
+                      <th style={{ width: 44 }} aria-label="Open" />
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
+                  </thead>
+                  <tbody>
+                    {recentLeads.map((l) => (
+                      <tr key={l.id}>
+                        <td>
+                          <Link className={styles.rowLink} href={`/admin/leads/${l.id}`}>
+                            <span className={styles.cellPrimary}>
+                              {l.name ?? 'No name given'}
+                            </span>
+                          </Link>
+                          <span className={`${styles.cellSecondary} ${styles.mono}`}>{l.email}</span>
+                        </td>
+                        <td className={styles.nowrap}>
+                          <SourceTag source={l.source} />
+                        </td>
+                        <td className={styles.nowrap}>
+                          <time
+                            dateTime={new Date(l.createdAt).toISOString()}
+                            title={formatDate(l.createdAt)}
+                            className={styles.relativeTime}
+                          >
+                            {formatRelativeTime(l.createdAt)}
+                          </time>
+                        </td>
+                        <td>
+                          <span className={`${styles.pill} ${styles[`s_${l.status}`]}`}>
+                            {l.status}
+                          </span>
+                        </td>
+                        <td style={{ textAlign: 'right' }}>
+                          <Link
+                            className={styles.iconBtn}
+                            href={`/admin/leads/${l.id}`}
+                            aria-label={`Open the lead${l.name ? ` from ${l.name}` : ''}`}
+                          >
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <path d="m9 5 7 7-7 7" />
+                            </svg>
+                          </Link>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
 
-        {/* ROW 3: At a glance (Site health 2x2 grid) & System alerts (50/50 split) */}
+          <section className={s.card}>
+            <div className={s.cardHead}>
+              <h2 className={s.cardTitle}>Activity</h2>
+              <span className={s.cardNote}>Latest {Math.min(stream.length, 6)} of {stream.length}</span>
+            </div>
+            {stream.length === 0 ? (
+              <div className={s.compactEmpty}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 8v4l3 2" /></svg>
+                <strong>No activity yet</strong>
+                <span>Notes, calls, status changes and new leads appear here.</span>
+              </div>
+            ) : (
+              <ul className={s.miniList}>
+                {stream.slice(0, 6).map((a) => {
+                  const target = a.dealId ? { href: `/admin/deals/${a.dealId}`, name: a.dealTitle }
+                    : a.engagementId ? { href: `/admin/customers/${a.engagementId}`, name: a.engagementTitle }
+                    : a.leadId ? { href: `/admin/leads/${a.leadId}`, name: a.leadName }
+                    : a.companyId ? { href: `/admin/companies/${a.companyId}`, name: a.companyName } : null;
+                  const who = a.actorName?.trim() || a.actorEmail || 'System';
+                  return (
+                    <li key={a.id}>
+                      <span>
+                        <span className={`${s.avatar} ${s.avatarXs} ${s.inlineAvatar}`} aria-hidden="true">{initials(who)}</span>
+                        <b>{who}</b> {ACTIVITY_VERBS[a.type] ?? 'updated'}{' '}
+                        {target && target.name ? <Link href={target.href}>{target.name}</Link> : null}
+                      </span>
+                      <span className={s.miniMeta}><LocalTime iso={a.occurredAt.toISOString()} /></span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        </div>
+
+        {/* Site health and configuration alerts. */}
         <div className={styles.grid2eq}>
           <AtAGlance
             counts={{
@@ -417,7 +468,6 @@ export default async function DashboardPage() {
         <div className={styles.grid2eq}>
           <LeadPipeline statusCounts={statusCount} leadTotal={leadTotal} />
           <div className={styles.colStack}>
-            <LeadActivity days={days} />
             <TopSources rows={sourceRows} total={leadTotal} />
           </div>
         </div>
@@ -437,13 +487,3 @@ const ACTIVITY_VERBS: Record<string, string> = {
   file: 'added a file to',
   system: 'updated',
 };
-
-function Kpi({ href, label, value, hint, tone }: { href: string; label: string; value: string; hint: string; tone?: 'up' | 'down' }) {
-  return (
-    <Link href={href} className={s.kpi}>
-      <span className={s.statLabel}>{label}</span>
-      <span className={s.statValue}>{value}</span>
-      <span className={`${s.statHint} ${tone === 'up' ? s.kpiUp : tone === 'down' ? s.kpiDown : ''}`}>{hint}</span>
-    </Link>
-  );
-}

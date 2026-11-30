@@ -27,6 +27,16 @@ export const dynamic = 'force-dynamic';
 
 const PAGE_SIZE = 50;
 
+/** The board folds the legacy won/lost values into the stages people work in. */
+const BOARD_COLUMNS = [
+  { key: 'new', label: 'New', statuses: ['new'] },
+  { key: 'contacted', label: 'Contacted', statuses: ['contacted'] },
+  { key: 'qualified', label: 'Qualified', statuses: ['qualified'] },
+  { key: 'nurturing', label: 'Nurturing', statuses: ['nurturing'] },
+  { key: 'converted', label: 'Converted', statuses: ['converted', 'won'] },
+  { key: 'closed', label: 'Closed', statuses: ['unqualified', 'lost', 'spam'] },
+] as const;
+
 export default async function LeadsPage({ searchParams }: { searchParams: Promise<LeadSearch> }) {
   const sp = await searchParams;
   const filtered = Boolean(sp.q || sp.source || sp.status || sp.owner);
@@ -104,6 +114,11 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
     return p.toString();
   };
   const currentView = LEAD_VIEWS.some((v) => v.key === sp.view) ? sp.view ?? '' : '';
+  const layout = sp.layout === 'board' ? 'board' : 'list';
+  const viewHref = (key: string) => {
+    const query = qs({ view: key || undefined, before: undefined });
+    return `/admin/leads${query ? `?${query}` : ''}`;
+  };
 
   return (
     <>
@@ -126,18 +141,24 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
 
       <div className={styles.view}>
         <div className={s.listStack}>
-          <nav className={s.tabs} aria-label="Lead views">
-            {LEAD_VIEWS.map((v) => (
-              <Link
-                key={v.key}
-                href={`/admin/leads${v.key ? `?view=${v.key}` : ''}`}
-                className={`${s.tab} ${currentView === v.key ? s.tabOn : ''}`}
-                aria-current={currentView === v.key ? 'page' : undefined}
-              >
-                {v.label} <span className={s.tabCount}>{viewCounts.get(v.key) ?? 0}</span>
-              </Link>
-            ))}
-          </nav>
+          <div className={s.leadsBar}>
+            <nav className={s.tabs} aria-label="Lead views">
+              {LEAD_VIEWS.map((v) => (
+                <Link
+                  key={v.key}
+                  href={viewHref(v.key)}
+                  className={`${s.tab} ${currentView === v.key ? s.tabOn : ''}`}
+                  aria-current={currentView === v.key ? 'page' : undefined}
+                >
+                  {v.label} <span className={s.tabCount}>{viewCounts.get(v.key) ?? 0}</span>
+                </Link>
+              ))}
+            </nav>
+            <div className={s.layoutToggle} role="group" aria-label="Leads layout">
+              <Link className={layout === 'list' ? s.layoutOn : ''} href={`/admin/leads${qs({ layout: undefined }) ? `?${qs({ layout: undefined })}` : ''}`}>List</Link>
+              <Link className={layout === 'board' ? s.layoutOn : ''} href={`/admin/leads?${qs({ layout: 'board' })}`}>Board</Link>
+            </div>
+          </div>
 
           <section className={styles.panel}>
             <form className={styles.filters} method="get">
@@ -170,12 +191,72 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
               <Link className={`${styles.btn} ${styles.btnGhost}`} href={sp.view ? `/admin/leads?view=${sp.view}` : '/admin/leads'}>Reset</Link>
             </form>
 
-            {visible.length === 0 ? (
+            {layout === 'board' ? (
+              <div className={s.leadBoard}>
+                {BOARD_COLUMNS.map((col) => {
+                  const items = visible.filter((r) => (col.statuses as readonly string[]).includes(r.status));
+                  return (
+                    <section key={col.key} className={`${s.leadBoardColumn} ${s[`lb_${col.key}`]}`} aria-label={`${col.label}: ${items.length} leads`}>
+                      <header className={s.leadBoardHead}>
+                        <h3><span className={`${s.leadColDot} ${s[`dot_${col.key}`]}`} aria-hidden="true" />{col.label}</h3>
+                        <span className={s.tabCount}>{items.length}</span>
+                      </header>
+                      {items.length === 0 ? (
+                        <p className={s.leadBoardEmpty}>No leads</p>
+                      ) : (
+                        <ul className={s.leadBoardList}>
+                          {items.map((r) => {
+                            const due = r.nextFollowUpAt;
+                            const overdue = due && due.getTime() < now;
+                            const ownerLabel = r.ownerName?.trim() || r.ownerEmail;
+                            const dueText = due
+                              ? due.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+                              : null;
+                            return (
+                              <li key={r.id}>
+                                <Link className={s.leadBoardCard} href={`/admin/leads/${r.id}`}>
+                                  <div className={s.leadBoardTop}>
+                                    <span className={`${s.avatar} ${s.avatarSm}`} aria-hidden="true">{initials(r.name || r.email)}</span>
+                                    <div className={s.leadWhoText}>
+                                      <span className={s.leadName}>{r.name || r.email}</span>
+                                      <span className={s.leadSub}>{r.company || r.email}</span>
+                                    </div>
+                                    <span className={s.leadBoardScore}>{r.score ?? '—'}</span>
+                                  </div>
+                                  <div className={s.leadBoardMeta}>
+                                    <span>{ownerLabel || 'Unassigned'}</span>
+                                    {dueText ? (
+                                      <span className={overdue ? s.overdue : undefined}>{overdue ? 'Overdue · ' : ''}{dueText}</span>
+                                    ) : (
+                                      <span>{formatRelativeTime(r.createdAt)}</span>
+                                    )}
+                                  </div>
+                                </Link>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </section>
+                  );
+                })}
+              </div>
+            ) : visible.length === 0 ? (
               <p className={styles.empty}>
                 <strong>No leads match</strong>
                 {count === 0 && !filtered && !sp.view ? 'Nothing has been captured yet.' : 'Try another view or widen the filters.'}
               </p>
             ) : (
+              <>
+              <div className={s.leadHead} aria-hidden="true">
+                <span>Lead</span>
+                <span>Status</span>
+                <span>Service</span>
+                <span>Owner</span>
+                <span>Score</span>
+                <span>Follow-up</span>
+                <span />
+              </div>
               <ul className={s.leadList}>
                 {visible.map((r) => {
                   const due = r.nextFollowUpAt;
@@ -221,6 +302,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
                   );
                 })}
               </ul>
+              </>
             )}
 
             <div className={styles.panelFoot}>

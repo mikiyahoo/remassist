@@ -18,6 +18,8 @@ export type LeadSearch = {
   view?: string;
   /** A user id, or "none" for unassigned. */
   owner?: string;
+  /** The leads screen's presentation: list (default) or board. */
+  layout?: string;
 };
 
 export const LEAD_VIEWS = [

@@ -4,6 +4,7 @@ import { getDb, isDatabaseConfigured } from '@/db';
 import { companies, contacts } from '@/db/schema';
 import { requireUser } from '@/lib/auth/require';
 import { currentWorkspaceId } from '@/lib/crm/workspace';
+import { initials } from '@/lib/crm/display';
 import { escapeLike } from '@/lib/leads/query';
 import AdminTopbar from '../AdminTopbar';
 import admin from '../../admin.module.css';
@@ -68,8 +69,15 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
                   {rows.map((c) => (
                     <tr key={c.id}>
                       <td>
-                        <span className={admin.cellPrimary}>{[c.firstName, c.lastName].filter(Boolean).join(' ') || c.email || 'Unnamed'}</span>
-                        <span className={admin.cellSecondary}>{[c.jobTitle, c.isPrimary ? 'Primary contact' : null].filter(Boolean).join(' · ')}</span>
+                        <span className={s.contactWho}>
+                          <span className={`${s.avatar} ${s.avatarSm}`} aria-hidden="true">
+                            {initials([c.firstName, c.lastName].filter(Boolean).join(' ') || c.email || '?')}
+                          </span>
+                          <span className={admin.cellStack}>
+                            <span className={admin.cellPrimary}>{[c.firstName, c.lastName].filter(Boolean).join(' ') || c.email || 'Unnamed'}</span>
+                            <span className={admin.cellSecondary}>{[c.jobTitle, c.isPrimary ? 'Primary contact' : null].filter(Boolean).join(' · ')}</span>
+                          </span>
+                        </span>
                       </td>
                       <td>{c.companyId ? <Link href={`/admin/companies/${c.companyId}`}>{c.companyName}</Link> : <span className={s.muted}>No company</span>}</td>
                       <td>{c.email ? <a href={`mailto:${c.email}`}>{c.email}</a> : <span className={s.muted}>—</span>}</td>

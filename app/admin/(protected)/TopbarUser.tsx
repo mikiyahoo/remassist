@@ -25,7 +25,7 @@ export default async function TopbarUser() {
   const user = await requireUser();
 
   return (
-    <Link className={styles.topbarUser} href="/admin/settings">
+    <Link className={styles.topbarUser} href="/admin/settings" title={`${user.name ?? user.email} · account settings`}>
       <span className={styles.avatar} aria-hidden="true">
         {initials(user.name, user.email)}
       </span>

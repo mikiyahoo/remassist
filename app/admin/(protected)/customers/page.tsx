@@ -83,7 +83,14 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
                       <Cell label="Team">{seats ? `${seats} ${seats === 1 ? 'seat' : 'seats'}` : '—'}</Cell>
                       <Cell label={r.status === 'onboarding' ? 'Onboarding' : 'Renewal'}>
                         {r.status === 'onboarding'
-                          ? `${ob.done} of ${ob.total} steps`
+                          ? (
+                            <span className={s.progressCell}>
+                              <span>{ob.done} of {ob.total} steps</span>
+                              <span className={s.miniTrack} aria-hidden="true">
+                                <span style={{ width: `${ob.total ? Math.round((ob.done / ob.total) * 100) : 0}%` }} />
+                              </span>
+                            </span>
+                          )
                           : rn
                             ? <span className={rn.overdue ? s.overdue : rn.due ? s.renewSoon : undefined}>
                                 {rn.overdue ? `Overdue · ${r.renewalDate}` : `${r.renewalDate} · ${rn.daysLeft}d`}

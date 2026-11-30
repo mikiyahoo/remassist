@@ -10,6 +10,7 @@ import { isoDay } from '@/lib/crm/engagements';
 import { invoicedVsCollected } from '@/lib/crm/invoicesData';
 import { formatMoney } from '@/lib/crm/money';
 import AdminTopbar from '../AdminTopbar';
+import RangeSelect from './RangeSelect';
 import admin from '../../admin.module.css';
 import s from '../crm.module.css';
 
@@ -21,7 +22,20 @@ export const dynamic = 'force-dynamic';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
+const REPORT_TYPES = [
+  { key: 'overview', label: 'Overview' },
+  { key: 'leads', label: 'Leads' },
+  { key: 'pipeline', label: 'Pipeline' },
+  { key: 'revenue', label: 'Revenue' },
+  { key: 'response', label: 'Response' },
+] as const;
+type ReportType = (typeof REPORT_TYPES)[number]['key'];
+
+export default async function ReportsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ range?: string; type?: string }>;
+}) {
   const sp = await searchParams;
   await requireUser();
   if (!isDatabaseConfigured()) {
@@ -34,6 +48,9 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   }
   const ws = currentWorkspaceId();
   const range = rangeFor(sp.range);
+  const type: ReportType = (REPORT_TYPES as readonly { key: string }[]).some((t) => t.key === sp.type)
+    ? (sp.type as ReportType)
+    : 'overview';
   const from = rangeStart(range.key);
   const today = isoDay(new Date());
   const WEEKS = 12;
@@ -58,15 +75,27 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       <AdminTopbar title="Reports" subtitle="Where leads come from, how fast the team responds, and what turns into revenue" />
       <div className={admin.view}>
         <div className={s.listStack}>
-          <nav className={s.tabs} aria-label="Date range">
-            {RANGES.map((r) => (
-              <Link key={r.key} href={`/admin/reports?range=${r.key}`} className={`${s.tab} ${range.key === r.key ? s.tabOn : ''}`}
-                aria-current={range.key === r.key ? 'page' : undefined}>
-                {r.label}
-              </Link>
-            ))}
-          </nav>
+          <div className={s.reportsBar}>
+            <nav className={s.tabs} aria-label="Report type">
+              {REPORT_TYPES.map((t) => (
+                <Link
+                  key={t.key}
+                  href={`/admin/reports?type=${t.key}&range=${range.key}`}
+                  className={`${s.tab} ${type === t.key ? s.tabOn : ''}`}
+                  aria-current={type === t.key ? 'page' : undefined}
+                >
+                  {t.label}
+                </Link>
+              ))}
+            </nav>
+            <RangeSelect
+              value={range.key}
+              type={type}
+              options={RANGES.map((r) => ({ key: r.key, label: r.label }))}
+            />
+          </div>
 
+          {(type === 'overview' || type === 'leads') && (
           <div className={s.reportGrid}>
             <section className={s.card}>
               <ReportHead t={byKey.get('funnel')!} range={range.key} />
@@ -109,30 +138,37 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
               </div>
             </section>
           </div>
+          )}
 
-          <section className={s.card}>
-            <div className={s.cardHead}>
-              <h2 className={s.cardTitle}>Invoiced and collected</h2>
-              <span className={s.cardNote}>Last 6 months, by issue date and by date paid · <Link href="/admin/invoices">Invoices</Link></span>
-            </div>
-            <div className={admin.tableWrap}>
-              <table className={admin.table}>
-                <thead><tr><th scope="col">Month</th><th scope="col" className={s.num}>Invoiced</th><th scope="col" className={s.num}>Collected</th><th scope="col" className={s.num}>Collected ÷ invoiced</th></tr></thead>
-                <tbody>
-                  {billing.map((m) => (
-                    <tr key={m.month}>
-                      <td>{m.label}</td>
-                      <td className={s.num}>{formatMoney(m.invoicedCents)}</td>
-                      <td className={s.num}>{formatMoney(m.collectedCents)}</td>
-                      <td className={s.num}>{m.invoicedCents ? fmtPct(Math.round((m.collectedCents * 100) / m.invoicedCents)) : '—'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
+          {type === 'overview' && <BillingCard months={billing} />}
 
-          {(['sources', 'response', 'owners', 'services', 'stages', 'losses', 'campaigns'] as const).map((k) => (
+          {type === 'leads' && (['sources', 'campaigns'] as const).map((k) => (
+            <section key={k} className={s.card}>
+              <ReportHead t={byKey.get(k)!} range={range.key} />
+              <Table t={byKey.get(k)!} />
+            </section>
+          ))}
+
+          {type === 'pipeline' && (['stages', 'losses', 'owners'] as const).map((k) => (
+            <section key={k} className={s.card}>
+              <ReportHead t={byKey.get(k)!} range={range.key} />
+              <Table t={byKey.get(k)!} />
+            </section>
+          ))}
+
+          {type === 'revenue' && (
+            <>
+              {(['services'] as const).map((k) => (
+                <section key={k} className={s.card}>
+                  <ReportHead t={byKey.get(k)!} range={range.key} />
+                  <Table t={byKey.get(k)!} />
+                </section>
+              ))}
+              <BillingCard months={billing} />
+            </>
+          )}
+
+          {type === 'response' && (['response', 'owners'] as const).map((k) => (
             <section key={k} className={s.card}>
               <ReportHead t={byKey.get(k)!} range={range.key} />
               <Table t={byKey.get(k)!} />
@@ -153,6 +189,34 @@ function ReportHead({ t, range }: { t: ReportTable; range: string }) {
       </div>
       <a className={s.doneToggle} href={`/admin/reports/export?report=${t.key}&range=${range}`} download>Download CSV</a>
     </div>
+  );
+}
+
+function BillingCard({ months }: {
+  months: Array<{ month: string; label: string; invoicedCents: number; collectedCents: number }>;
+}) {
+  return (
+    <section className={s.card}>
+      <div className={s.cardHead}>
+        <h2 className={s.cardTitle}>Invoiced and collected</h2>
+        <span className={s.cardNote}>Last 6 months, by issue date and by date paid · <Link href="/admin/invoices">Invoices</Link></span>
+      </div>
+      <div className={admin.tableWrap}>
+        <table className={admin.table}>
+          <thead><tr><th scope="col">Month</th><th scope="col" className={s.num}>Invoiced</th><th scope="col" className={s.num}>Collected</th><th scope="col" className={s.num}>Collected ÷ invoiced</th></tr></thead>
+          <tbody>
+            {months.map((m) => (
+              <tr key={m.month}>
+                <td>{m.label}</td>
+                <td className={s.num}>{formatMoney(m.invoicedCents)}</td>
+                <td className={s.num}>{formatMoney(m.collectedCents)}</td>
+                <td className={s.num}>{m.invoicedCents ? fmtPct(Math.round((m.collectedCents * 100) / m.invoicedCents)) : '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
 

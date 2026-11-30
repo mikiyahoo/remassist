@@ -72,7 +72,7 @@ export default function DealBoard({ stages, deals: initial, lossReasons, move }:
     <>
       {error && <p className={s.error} role="alert">{error}</p>}
       <div className={s.board}>
-        {stages.map((st) => {
+        {stages.map((st, stageIndex) => {
           const items = deals.filter((d) => d.stageId === st.id);
           const total = items.reduce((n, d) => n + d.monthlyValueCents, 0);
           const weighted = items.reduce((n, d) => n + weightedCents(d.monthlyValueCents, effectiveProbability(d.probability, st.probability)), 0);
@@ -80,6 +80,7 @@ export default function DealBoard({ stages, deals: initial, lossReasons, move }:
             <section
               key={st.id}
               aria-label={`${st.name}: ${items.length} deals`}
+              data-tint={st.kind === 'open' ? stageIndex % 4 : undefined}
               className={`${s.column} ${s[`col_${st.kind}`]} ${overStage === st.id ? s.columnOver : ''}`}
               onDragOver={(e) => { if (dragId) { e.preventDefault(); setOverStage(st.id); } }}
               onDragLeave={() => setOverStage((o) => (o === st.id ? null : o))}
@@ -103,7 +104,7 @@ export default function DealBoard({ stages, deals: initial, lossReasons, move }:
                     onDragStart={(e) => { setDragId(d.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', d.id); }}
                     onDragEnd={() => { setDragId(null); setOverStage(null); }}
                   >
-                    <Link href={`/admin/deals/${d.id}`} className={s.dealTitle}>{d.title}</Link>
+                    <Link href={`/admin/deals/${d.id}`} className={s.dealTitle} title={d.title}>{d.title}</Link>
                     {d.companyName && <span className={s.leadSub}>{d.companyName}</span>}
                     <div className={s.dealMeta}>
                       <b>{formatMoney(d.monthlyValueCents, d.currency)}<span className={s.cardNote}>/mo</span></b>
@@ -111,7 +112,7 @@ export default function DealBoard({ stages, deals: initial, lossReasons, move }:
                     </div>
                     <div className={s.dealFoot}>
                       <span className={s.cardNote}>
-                        {d.expectedClose ? `Close ${d.expectedClose}` : `${daysSince(d.stageChangedAt)}d in stage`}
+                        {d.expectedClose ? `Closes ${shortDate(d.expectedClose)}` : `${daysSince(d.stageChangedAt)}d in stage`}
                       </span>
                       <select
                         aria-label={`Move ${d.title} to stage`}
@@ -126,6 +127,9 @@ export default function DealBoard({ stages, deals: initial, lossReasons, move }:
                 ))}
                 {items.length === 0 && <li className={s.columnEmpty}>Drop a deal here</li>}
               </ul>
+              {st.kind === 'open' && (
+                <Link className={s.columnAdd} href="/admin/deals/new">+ Add deal</Link>
+              )}
             </section>
           );
         })}
@@ -145,6 +149,12 @@ export default function DealBoard({ stages, deals: initial, lossReasons, move }:
 
 function daysSince(iso: string): number {
   return Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000));
+}
+
+/** A close date short enough to sit on the card's footer without wrapping. */
+function shortDate(iso: string): string {
+  const d = new Date(`${iso}T00:00:00`);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 }
 
 /** Why was it lost? Required before a deal moves to Lost. */

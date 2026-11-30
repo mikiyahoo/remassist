@@ -27,8 +27,21 @@ import s from '../../crm.module.css';
  */
 export const dynamic = 'force-dynamic';
 
-export default async function DealPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+const TABS = [
+  { key: 'terms', label: 'Terms' },
+  { key: 'proposals', label: 'Proposals' },
+  { key: 'activity', label: 'Activity' },
+] as const;
+type Tab = (typeof TABS)[number]['key'];
+
+export default async function DealPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ tab?: string }>;
+}) {
+  const [{ id }, sp] = await Promise.all([params, searchParams]);
   if (!isDatabaseConfigured() || !/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const me = await requireUser();
   const ws = currentWorkspaceId();
@@ -40,6 +53,7 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
   const daysInStage = Math.floor((Date.now() - deal.stageChangedAt.getTime()) / 86_400_000);
   const contactName = contact ? [contact.firstName, contact.lastName].filter(Boolean).join(' ') || contact.email : null;
   const services = SERVICES.map((x) => x.name).filter((n) => n !== 'All Services');
+  const tab: Tab = TABS.some((t) => t.key === sp.tab) ? (sp.tab as Tab) : 'terms';
 
   return (
     <>
@@ -81,66 +95,92 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
           </aside>
 
           <div className={s.mainCol}>
-            <section className={s.card}>
-              <div className={s.cardHead}>
-                <h2 className={s.cardTitle}>Terms</h2>
-                <span className={s.cardNote}>What they are buying and what it is worth each month</span>
-              </div>
-              <DealForm
-                mode="edit"
-                action={updateDealAction.bind(null, deal.id)}
-                submitLabel="Save changes"
-                stages={[]}
-                team={team}
-                services={services}
-                stageProbabilities={{ [stage.id]: stage.probability }}
-                values={{
-                  title: deal.title,
-                  service: deal.service,
-                  tier: deal.tier,
-                  seats: deal.seats,
-                  hoursPerMonth: deal.hoursPerMonth,
-                  rate: deal.rateCents ? String(deal.rateCents / 100) : '',
-                  monthlyValue: deal.hoursPerMonth && deal.rateCents ? '' : String(deal.monthlyValueCents / 100),
-                  probability: deal.probability,
-                  expectedClose: deal.expectedClose,
-                  stageId: stage.id,
-                }}
-              />
-            </section>
+            <div className={s.mainHead}>
+              <nav className={s.tabs} aria-label="Deal sections">
+                {TABS.map((t) => (
+                  <Link
+                    key={t.key}
+                    href={t.key === 'terms' ? `/admin/deals/${deal.id}` : `/admin/deals/${deal.id}?tab=${t.key}`}
+                    className={`${s.tab} ${tab === t.key ? s.tabOn : ''}`}
+                    aria-current={tab === t.key ? 'page' : undefined}
+                    scroll={false}
+                  >
+                    {t.label}
+                    {t.key === 'proposals' && <span className={s.tabCount}>{props.length}</span>}
+                    {t.key === 'activity' && <span className={s.tabCount}>{timeline.length}</span>}
+                  </Link>
+                ))}
+              </nav>
+            </div>
 
-            <section className={s.card}>
-              <div className={s.cardHead}>
-                <h2 className={s.cardTitle}>Proposals</h2>
-                <form action={newProposal.bind(null, deal.id)}>
-                  <button type="submit" className={s.doneToggle}>New proposal</button>
-                </form>
-              </div>
-              {props.length === 0 ? (
-                <p className={admin.empty}><strong>No proposal yet</strong>A new proposal starts from this deal&rsquo;s terms and the rate catalogue.</p>
-              ) : (
-                <ul className={s.miniList}>
-                  {props.map((pr) => (
-                    <li key={pr.id}>
-                      <span>
-                        <Link href={`/admin/proposals/${pr.id}`}>{pr.number} · {pr.title}</Link>{' '}
-                        <span className={`${s.badge} ${s[`s_${pr.status}`]}`}>{PROPOSAL_STATUS_LABELS[pr.status]}</span>
-                      </span>
-                      <span className={s.miniMeta}>{formatMoney(pr.monthlyCents, pr.currency)}/mo</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
+            {tab === 'terms' && (
+              <section className={s.card}>
+                <div className={s.cardHead}>
+                  <h2 className={s.cardTitle}>Terms</h2>
+                  <span className={s.cardNote}>What they are buying and what it is worth each month</span>
+                </div>
+                <DealForm
+                  mode="edit"
+                  action={updateDealAction.bind(null, deal.id)}
+                  submitLabel="Save changes"
+                  stages={[]}
+                  team={team}
+                  services={services}
+                  stageProbabilities={{ [stage.id]: stage.probability }}
+                  values={{
+                    title: deal.title,
+                    service: deal.service,
+                    tier: deal.tier,
+                    seats: deal.seats,
+                    hoursPerMonth: deal.hoursPerMonth,
+                    rate: deal.rateCents ? String(deal.rateCents / 100) : '',
+                    monthlyValue: deal.hoursPerMonth && deal.rateCents ? '' : String(deal.monthlyValueCents / 100),
+                    probability: deal.probability,
+                    expectedClose: deal.expectedClose,
+                    stageId: stage.id,
+                  }}
+                />
+              </section>
+            )}
 
-            <Composer
-              note={addRecordNote.bind(null, 'deal', deal.id)}
-              call={logRecordCall.bind(null, 'deal', deal.id)}
-              task={addRecordTask.bind(null, 'deal', deal.id)}
-              team={team}
-              me={me.id}
-            />
-            <TimelineCard items={timeline} subject="deal" />
+            {tab === 'proposals' && (
+              <section className={s.card}>
+                <div className={s.cardHead}>
+                  <h2 className={s.cardTitle}>Proposals</h2>
+                  <form action={newProposal.bind(null, deal.id)}>
+                    <button type="submit" className={s.doneToggle}>New proposal</button>
+                  </form>
+                </div>
+                {props.length === 0 ? (
+                  <p className={admin.empty}><strong>No proposal yet</strong>A new proposal starts from this deal&rsquo;s terms and the rate catalogue.</p>
+                ) : (
+                  <ul className={s.miniList}>
+                    {props.map((pr) => (
+                      <li key={pr.id}>
+                        <span>
+                          <Link href={`/admin/proposals/${pr.id}`}>{pr.number} · {pr.title}</Link>{' '}
+                          <span className={`${s.badge} ${s[`s_${pr.status}`]}`}>{PROPOSAL_STATUS_LABELS[pr.status]}</span>
+                        </span>
+                        <span className={s.miniMeta}>{formatMoney(pr.monthlyCents, pr.currency)}/mo</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            )}
+
+            {tab === 'activity' && (
+              <>
+                <Composer
+                  note={addRecordNote.bind(null, 'deal', deal.id)}
+                  call={logRecordCall.bind(null, 'deal', deal.id)}
+                  task={addRecordTask.bind(null, 'deal', deal.id)}
+                  team={team}
+                  me={me.id}
+                />
+                <TimelineCard items={timeline} subject="deal" />
+              </>
+            )}
           </div>
 
           <aside className={s.railCol} aria-label="Deal status">

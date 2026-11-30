@@ -66,10 +66,13 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
 
           <section className={admin.panel}>
             {rows.length === 0 ? (
-              <p className={admin.empty}>
+              <div className={admin.empty}>
                 <strong>{view === 'done' ? 'Nothing completed yet' : view === 'overdue' ? 'Nothing overdue' : 'No open tasks'}</strong>
                 Tasks are added from a lead&rsquo;s page, under the tabs.
-              </p>
+                <div>
+                  <Link className={`${admin.btn} ${admin.btnPrimary} ${admin.emptyAction}`} href="/admin/leads">Open leads</Link>
+                </div>
+              </div>
             ) : (
               <ul className={s.leadList}>
                 {rows.map((t) => {

@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import styles from '../admin.module.css';
@@ -19,6 +20,15 @@ import styles from '../admin.module.css';
  */
 export default function AdminNav({ showTeam }: { showTeam: boolean }) {
   const pathname = usePathname() ?? '';
+  const navRef = useRef<HTMLElement>(null);
+
+  /* When the sidebar is closed only icons show, so each link carries its own
+     name as a hover tooltip. Read from the label, so the two never differ. */
+  useEffect(() => {
+    navRef.current?.querySelectorAll('a').forEach((a) => {
+      if (!a.title) a.title = a.textContent?.trim() ?? '';
+    });
+  }, []);
 
   /**
    * Prefix matching, so /admin/leads/<id> keeps Leads lit (and
@@ -37,31 +47,10 @@ export default function AdminNav({ showTeam }: { showTeam: boolean }) {
   };
 
   return (
-    <nav className={styles.navScroll} aria-label="Admin sections">
-      <div className={styles.navGroup}>
-        <div className={styles.navGroupTitle}>Overview</div>
-        {/* Exact: every other admin path starts with /admin, so a prefix match
-            here would light the dashboard up on every screen. */}
-        <Link {...link('/admin', true)} href="/admin">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <rect x="3" y="3" width="7" height="9" rx="1.5" />
-            <rect x="14" y="3" width="7" height="5" rx="1.5" />
-            <rect x="14" y="10" width="7" height="11" rx="1.5" />
-            <rect x="3" y="14" width="7" height="7" rx="1.5" />
-          </svg>
-          <span>Dashboard</span>
-        </Link>
-      </div>
+    <nav ref={navRef} className={styles.navScroll} aria-label="Admin sections">
 
       <div className={styles.navGroup}>
         <div className={styles.navGroupTitle}>CRM</div>
-        <Link {...link('/admin/leads')} href="/admin/leads">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M3 12h5l2 3h4l2-3h5" />
-            <path d="M4 5h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" />
-          </svg>
-          <span>Leads</span>
-        </Link>
         <Link {...link('/admin/tasks')} href="/admin/tasks">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <rect x="4" y="4" width="16" height="17" rx="2" />
@@ -83,33 +72,12 @@ export default function AdminNav({ showTeam }: { showTeam: boolean }) {
           </svg>
           <span>SLA Incidents</span>
         </Link>
-        <Link {...link('/admin/deals')} href="/admin/deals">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <rect x="3" y="4" width="5" height="16" rx="1.5" />
-            <rect x="10" y="4" width="5" height="11" rx="1.5" />
-            <rect x="17" y="4" width="4" height="7" rx="1.5" />
-          </svg>
-          <span>Deals</span>
-        </Link>
         <Link {...link('/admin/proposals')} href="/admin/proposals">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z" />
             <path d="M14 3v5h5M9 13h6M9 17h6M9 9h2" />
           </svg>
           <span>Proposals</span>
-        </Link>
-        <Link {...link('/admin/customers')} href="/admin/customers">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4l-5.2 2.7 1-5.8L3.5 9.2l5.9-.9z" />
-          </svg>
-          <span>Customers</span>
-        </Link>
-        <Link {...link('/admin/invoices')} href="/admin/invoices">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" />
-            <path d="M9 8h6M9 12h6M9 16h3" />
-          </svg>
-          <span>Invoices</span>
         </Link>
         <Link {...link('/admin/companies')} href="/admin/companies">
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -125,12 +93,6 @@ export default function AdminNav({ showTeam }: { showTeam: boolean }) {
             <path d="M7.5 17a4.5 4.5 0 0 1 9 0" />
           </svg>
           <span>Contacts</span>
-        </Link>
-        <Link {...link('/admin/reports')} href="/admin/reports">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
-          </svg>
-          <span>Reports</span>
         </Link>
         <Link {...link('/admin/quizzes')} href="/admin/quizzes">
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -150,8 +112,11 @@ export default function AdminNav({ showTeam }: { showTeam: boolean }) {
         </Link>
       </div>
 
-      <div className={styles.navGroup}>
-        <div className={styles.navGroupTitle}>Content</div>
+      <details className={styles.navGroup} open={pathname.startsWith('/admin/content') || undefined}>
+        <summary className={styles.navGroupToggle}>
+          <span>Content</span>
+          <svg className={styles.navGroupChevron} viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
+        </summary>
         <Link {...link('/admin/content/faq')} href="/admin/content/faq">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <circle cx="12" cy="12" r="9" />
@@ -189,13 +154,16 @@ export default function AdminNav({ showTeam }: { showTeam: boolean }) {
           </svg>
           <span>Popups</span>
         </Link>
-      </div>
+      </details>
 
-      <div className={styles.navGroup}>
-        <div className={styles.navGroupTitle}>Account</div>
-        {/* Settings lives behind the identity chip in the topbar, so the only
-            account item here is the one thing the chip cannot reach. */}
-        {showTeam && (
+      {showTeam && (
+        <details className={styles.navGroup} open={pathname.startsWith('/admin/settings') || undefined}>
+          <summary className={styles.navGroupToggle}>
+            <span>Account</span>
+            <svg className={styles.navGroupChevron} viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
+          </summary>
+          {/* Settings lives behind the identity chip in the topbar, so the only
+              account item here is the one thing the chip cannot reach. */}
           <Link {...link('/admin/settings/team')} href="/admin/settings/team">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="9" cy="8" r="3.4" />
@@ -204,8 +172,6 @@ export default function AdminNav({ showTeam }: { showTeam: boolean }) {
             </svg>
             <span>Manage team</span>
           </Link>
-        )}
-        {showTeam && (
           <Link {...link('/admin/settings/crm')} href="/admin/settings/crm">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" />
@@ -213,8 +179,8 @@ export default function AdminNav({ showTeam }: { showTeam: boolean }) {
             </svg>
             <span>CRM settings</span>
           </Link>
-        )}
-      </div>
+        </details>
+      )}
     </nav>
   );
 }

@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react';
 import styles from '../admin.module.css';
 import TopbarUser from './TopbarUser';
+import TopMenu from './TopMenu';
 
 /**
  * Shared admin topbar — used consistently across every admin page.
  *
- * Left  : page title + subtitle
- * Right : search box · notification bell · action button · setting/user chip
+ * Row 1 : main-area pill menu · search box · notification bell · user chip
+ * Row 2 : page title + subtitle · the page's own action button
  */
 export default function AdminTopbar({
   title,
@@ -21,30 +22,19 @@ export default function AdminTopbar({
 }) {
   return (
     <header className={styles.topbar}>
-      <div className={styles.tbInner}>
-        {/* Left: page title + subtitle */}
-        <div>
-          <h1 className={styles.tbTitle}>{title}</h1>
-          <p className={styles.tbSub}>{subtitle}</p>
-        </div> 
-      
-        {/* Right: search · action · bell · user */}
+      {/* Row 1: the main areas, then search · bell · user. */}
+      <div className={styles.tbMenuRow}>
+        <TopMenu />
         <div className={styles.tbRight}>
-          {/* Search box */}
           {!hideSearch && (
-            <label className={styles.tbSearch}>
+            <form className={styles.tbSearch} action="/admin/leads" method="get" role="search">
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <circle cx="11" cy="11" r="8" />
                 <path d="m21 21-4.35-4.35" />
               </svg>
-              <input type="search" placeholder="Search leads, posts, FAQ…" />
-            </label>
+              <input name="q" type="search" placeholder="Search leads…" aria-label="Search leads by name, email or company" />
+            </form>
           )}
-
-          {/* Page action button (e.g. Export CSV, New post, Add question) */}
-          {action}
-
-          {/* Bell / notifications — sits immediately left of the user chip */}
           <button className={styles.tbBell} type="button" aria-label="Notifications">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
@@ -52,12 +42,18 @@ export default function AdminTopbar({
             </svg>
             <span className={styles.tbBellDot} aria-hidden="true" />
           </button>
-
-          {/* User identity & settings chip */}
           <TopbarUser />
         </div>
+      </div>
+
+      {/* Row 2: page title + subtitle, and the page's own action (Export CSV, New post…). */}
+      <div className={styles.tbInner}>
+        <div>
+          <h1 className={styles.tbTitle}>{title}</h1>
+          <p className={styles.tbSub}>{subtitle}</p>
+        </div>
+        {action && <div className={styles.tbAction}>{action}</div>}
       </div>
     </header>
   );
 }
-

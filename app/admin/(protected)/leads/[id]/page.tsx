@@ -107,14 +107,63 @@ export default async function LeadDetail({
           Back to leads
         </Link>
 
+        <section className={s.hero} aria-label="Lead summary">
+          <div className={s.heroIdentity}>
+            <span className={s.heroAvatar} aria-hidden="true">{initials(displayName)}</span>
+            <div className={s.heroText}>
+              <h2 className={s.heroName}>{displayName}</h2>
+              <p className={s.heroSub}>
+                {lead.company || 'No company given'} · {SOURCE_LABELS[lead.source] ?? lead.source} ·{' '}
+                {STATUS_LABELS[lead.status] ?? lead.status}
+              </p>
+              <div className={s.heroChips}>
+                <span className={s.heroChip}>Owner <b>{ownerOptions.find((o) => o.value === lead.ownerId)?.label ?? 'Unassigned'}</b></span>
+                <span className={s.heroChip}>Received <b><LocalTime iso={lead.createdAt.toISOString()} /></b></span>
+                {lead.nextFollowUpAt && (
+                  <span className={s.heroChip}>Follow-up <b><LocalTime iso={lead.nextFollowUpAt.toISOString()} mode="date" /></b></span>
+                )}
+              </div>
+            </div>
+          </div>
+          <div className={s.heroActions}>
+            <a className={s.heroBtn} href={`mailto:${lead.email}`}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" /><path d="m3 7 9 6 9-6" /></svg>
+              Email
+            </a>
+            {lead.phone && (
+              <a className={`${s.heroBtn} ${s.heroBtnGhost}`} href={`tel:${lead.phone.replace(/[^\d+]/g, '')}`}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2" /></svg>
+                Call
+              </a>
+            )}
+            <Link className={`${s.heroBtn} ${s.heroBtnGhost}`} href={`/admin/leads/${lead.id}?tab=conversion`}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h12M12 6l6 6-6 6" /></svg>
+              Convert
+            </Link>
+          </div>
+          <div className={s.heroScore}>
+            <div
+              className={s.scoreOrb}
+              style={{ background: `conic-gradient(#8ca2ff ${score.score}%, rgba(255,255,255,.14) 0)` }}
+              aria-hidden="true"
+            >
+              <b>{score.score}</b>
+              <small>/100</small>
+            </div>
+            <div className={s.heroScoreText}>
+              <span className={s.heroScoreLabel}>Lead score</span>
+              <span className={s.heroScoreValue}>{PRIORITY_LABELS[score.priority]} priority{clock.late ? ' · SLA at risk' : ''}</span>
+            </div>
+          </div>
+        </section>
+
         <div className={s.layout}>
           {/* ── profile ── */}
           <aside className={s.profileCol} aria-label="Lead profile">
             <div className={s.card}>
-              <div className={s.identity}>
-                <span className={s.avatar} aria-hidden="true">{initials(displayName)}</span>
-                <h2 className={s.personName}>{displayName}</h2>
-                <p className={s.personSub}>{lead.company || 'No company given'}</p>
+              <div className={s.cardHead}>
+                <h2 className={s.cardTitle}>Lead details</h2>
+                <span className={s.cardNote}>Contact & source</span>
               </div>
               <div className={s.section}>
                 <InlineSelect
@@ -328,15 +377,15 @@ export default async function LeadDetail({
             <section className={s.card}>
               <div className={s.cardBody}>
                 <div className={s.statRow}>
-                  <span className={s.kvLabel}>Lead score</span>
-                  <span className={`${s.badge} ${s[`p_${score.priority}`]}`}>{PRIORITY_LABELS[score.priority]} score</span>
+                  <span className={s.kvLabel}>Why this score</span>
+                  <span className={s.scoreMini}>{score.score}<span> / 100</span></span>
                 </div>
-                <span className={s.scoreBig}>{score.score}<span className={s.cardNote}> / 100</span></span>
-                <div className={s.scoreBar}><div className={s.scoreFill} style={{ width: `${score.score}%` }} /></div>
-                {score.reasons.length > 0 && (
+                {score.reasons.length > 0 ? (
                   <ul className={s.reasons} aria-label="Why this score">
                     {score.reasons.map((r) => <li key={r}>{r}</li>)}
                   </ul>
+                ) : (
+                  <p className={s.cardNote}>No scoring signals for this lead yet.</p>
                 )}
                 <InlineSelect
                   id="lead-priority"
